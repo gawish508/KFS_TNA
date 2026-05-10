@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة التدريب المتكاملة - كفر الشيخ</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f1f5f9; }
+        .nav-btn.active { background-color: #1e3a8a; color: white; border-bottom: 4px solid #f59e0b; }
+        @media print {
+            .no-print, .nav-btn, button, #orgAuthBox, .header-actions, .bg-blue-900 { display: none !important; }
+            body { background-color: white; padding: 0; }
+            .max-w-7xl { max-width: 100% !important; width: 100% !important; margin: 0 !important; }
+            table { width: 100% !important; border: 1px solid #000 !important; border-collapse: collapse; }
+            th, td { border: 1px solid #000 !important; padding: 8px; color: black !important; }
+            .print-only { display: block !important; }
+            /* إخفاء التوست دائماً في الطباعة */
+            #adminToast { display: none !important; }
+            /* إخفاء أشرطة التمرير في الطباعة */
+            ::-webkit-scrollbar { display: none !important; }
+            /* طباعة بيان المرشحين: أخفِ الإحصائيات حتى لو كانت مفتوحة */
+            #traineeModal { position: static !important; display: block !important; opacity: 1 !important; background: none !important; height: auto !important; overflow: visible !important; }
+            .modal-content { box-shadow: none !important; border: none !important; max-height: none !important; height: auto !important; overflow: visible !important; }
+            #viewAnalytics { display: none !important; }
+            /* عند طباعة الإحصاء الشامل: أخفِ الموديل وكل حاجة تانية */
+            body.printing-analytics #traineeModal { display: none !important; }
+            body.printing-analytics #viewInput   { display: none !important; }
+            body.printing-analytics #viewDisplay  { display: none !important; }
+            body.printing-analytics #viewFeedback { display: none !important; }
+            body.printing-analytics #viewFeedbackReports { display: none !important; }
+            body.printing-analytics #viewAnalytics { display: block !important; }
+            
+            /* طباعة تقرير المردود الفردي */
+            body.printing-report { height: auto !important; overflow: visible !important; }
+            body.printing-report #traineeModal { display: none !important; }
+            body.printing-report #viewInput   { display: none !important; }
+            body.printing-report #viewDisplay  { display: none !important; }
+            body.printing-report #viewAnalytics { display: none !important; }
+            body.printing-report #viewFeedback { display: none !important; }
+            body.printing-report #viewFeedbackReports { display: none !important; }
+            body.printing-report #reportDetailsModal { position: static !important; display: block !important; opacity: 1 !important; background: none !important; height: auto !important; overflow: visible !important; }
+            body.printing-report #reportDetailsModal .modal-content { box-shadow: none !important; border: none !important; max-height: none !important; height: auto !important; overflow: visible !important; }
+        }
+        .print-only { display: none; }
+        /* Admin panel styles */
+        .admin-item { transition: background 0.2s; }
+        .admin-item:hover { background: #f1f5f9; }
+        /* Toast */
+        #adminToast {
+            position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(80px);
+            background: linear-gradient(135deg, #1e3a8a, #2563eb);
+            color: #fff; padding: 14px 28px; border-radius: 50px;
+            font-weight: bold; font-size: 14px; z-index: 9999;
+            box-shadow: 0 8px 32px rgba(30,58,138,0.45);
+            transition: transform 0.45s cubic-bezier(.22,1,.36,1), opacity 0.35s;
+            opacity: 0; pointer-events: none; white-space: nowrap;
+        }
+        #adminToast.show {
+            transform: translateX(-50%) translateY(0); opacity: 1;
+        }
+        /* Admin manage button */
+        #adminManageBtn {
+            display: none;
+            animation: fadeSlideIn 0.4s ease;
+        }
+        @keyframes fadeSlideIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="p-2 md:p-4">
+
+<div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <div class="bg-blue-900 text-white p-6 rounded-t-2xl shadow-xl border-b-4 border-amber-500 flex justify-between items-center no-print">
+        <div>
+            <h1 class="text-xl md:text-2xl font-bold">منظومة الاحتياجات التدريبية المتكاملة</h1>
+            <p class="text-blue-300 text-xs">شركة مياه كفر الشيخ - الإدارة العامة للتدريب</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <div class="bg-white/10 px-4 py-2 rounded-xl text-[10px] border border-white/20">نسخة طباعة الكشوف ✅</div>
+            <!-- Admin manage button - shown only after login -->
+            <button id="adminManageBtn" onclick="openAdminPanel()" title="تعديل وإضافة بيانات"
+                class="bg-amber-500 hover:bg-amber-400 text-blue-900 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 shadow-lg border-2 border-amber-300 transition">
+                ✏️ تعديل وإضافة بيانات
+            </button>
+            <!-- Admin login button - text -->
+            <button id="adminGearBtn" onclick="openAdminLogin()" title="دخول مسؤول الموقع"
+                class="bg-white/10 hover:bg-white/20 text-white/70 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border border-white/20 transition">
+                🔐 الدخول لصلاحيات المدير
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="bg-white border-x flex flex-wrap md:flex-nowrap gap-1 p-2 no-print shadow-sm text-center">
+        <button onclick="switchTab('input')" id="tabInput" class="nav-btn active flex-1 py-2 rounded-lg font-bold text-xs md:text-sm leading-tight">تسجيل احتياج</button>
+        <button onclick="switchTab('display')" id="tabDisplay" class="nav-btn bg-slate-100 flex-1 py-2 rounded-lg font-bold text-xs md:text-sm leading-tight">التقارير التفصيلية<br><span class="text-[10px] font-normal opacity-90">(لاحتياجات التدريب)</span></button>
+        <button onclick="switchTab('feedback')" id="tabFeedback" class="nav-btn bg-slate-100 flex-1 py-2 rounded-lg font-bold text-xs md:text-sm leading-tight">قياس مردود التدريب</button>
+        <button onclick="switchTab('feedbackReports')" id="tabFeedbackReports" class="nav-btn bg-slate-100 flex-1 py-2 rounded-lg font-bold text-xs md:text-sm leading-tight hidden" style="display:none">تقارير إحصائية<br><span class="text-[10px] font-normal opacity-90">(لقياس مردود التدريب)</span></button>
+        <button onclick="switchTab('analytics')" id="tabAnalytics" class="nav-btn bg-slate-100 flex-1 py-2 rounded-lg font-bold text-xs md:text-sm leading-tight hidden" style="display:none">إحصائيات البرامج<br><span class="text-[10px] font-normal opacity-90">(للاحتياجات التدريبية)</span></button>
+    </div>
+
+    <!-- Input Tab -->
+    <div id="viewInput" class="bg-white p-6 border-x border-b rounded-b-2xl shadow-md no-print">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="space-y-4">
+                <div><label class="block text-xs font-bold text-slate-500 mb-1">المنطقة:</label><select id="regionFilter" onchange="filterStaff()" class="w-full p-2 border rounded-lg bg-blue-50 text-sm font-bold"></select></div>
+                <div><input type="text" id="staffSearch" oninput="filterStaff()" placeholder="ابحث بالاسم أو الكود..." class="w-full p-2 border rounded-lg bg-slate-50 text-sm mb-2"><select id="staffSelect" class="w-full p-2 border rounded-lg text-sm h-64" size="10"></select></div>
+            </div>
+            <div class="lg:col-span-2 space-y-4 border-r pr-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-amber-50 p-4 rounded-xl border border-amber-200">
+                        <label class="block text-xs font-bold text-amber-800 mb-2">مستوى التقييم:</label>
+                        <div class="space-y-2">
+                            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="radio" name="tnaLevel" value="فردي" checked onchange="handleLevelChange()"> احتياج الفرد</label>
+                            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="radio" name="tnaLevel" value="رئيس مباشر" onchange="handleLevelChange()"> تقييم رئيس مباشر</label>
+                            <label class="flex items-center gap-2 text-sm cursor-pointer text-blue-700 font-bold"><input type="radio" name="tnaLevel" value="منظمة" onchange="handleLevelChange()"> 🔒 احتياج المنظمة</label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 mb-1">أولوية التنفيذ:</label>
+                        <select id="priority" class="w-full p-2 border rounded-lg text-sm"><option value="عالية">🔴 عاجل</option><option value="متوسطة" selected>🟡 متوسط</option><option value="عادية">🟢 عادي</option></select>
+                    </div>
+                </div>
+                <div id="orgAuthBox" class="hidden p-4 bg-slate-100 rounded-xl border-2 border-dashed border-blue-300">
+                    <div class="flex gap-2"><input type="text" id="orgUser" placeholder="User" class="flex-1 p-2 border rounded text-sm"><input type="password" id="orgPass" placeholder="Pass" class="flex-1 p-2 border rounded text-sm"><button onclick="checkOrgAuth()" class="bg-blue-800 text-white px-4 py-2 rounded text-xs">دخول</button></div>
+                </div>
+                <div id="normalFields" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold mb-1">التخصص:</label>
+                        <select id="mainCategory" onchange="updateSubCategories()" class="w-full p-2 border rounded-lg text-sm">
+                            <option value="">-- جاري التحميل... --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">القصور/البرنامج:</label>
+                        <select id="subCategory" onchange="updateCourseDisplay()" class="w-full p-2 border rounded-lg text-sm">
+                            <option value="">-- اختر التخصص أولاً --</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="orgFields" class="hidden p-4 bg-blue-50 rounded-xl border border-blue-200">
+                    <select id="orgCourseSelect" class="w-full p-3 border-2 border-blue-400 rounded-lg text-sm font-bold">
+                        <option value="">-- اختر البرنامج الاستراتيجي --</option>
+                    </select>
+                </div>
+                <div id="courseBox" class="hidden p-4 bg-blue-50 border-r-4 border-blue-500 rounded-lg">
+                    <p id="suggestedCourse" class="text-blue-900 font-bold text-sm"></p>
+                </div>
+                <button onclick="addEntryToCloud()" class="w-full bg-emerald-600 text-white font-bold py-4 rounded-xl shadow-lg">حفظ التقييم</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Display Tab -->
+    <div id="viewDisplay" class="hidden bg-white border-x border-b shadow-xl no-print">
+        <div class="p-4 bg-slate-800 flex gap-4">
+            <input type="text" id="searchName" oninput="runFilter()" placeholder="بحث بالاسم..." class="flex-1 p-2 rounded bg-slate-700 text-white text-sm">
+            <button onclick="exportToExcel('mainTable')" class="bg-emerald-500 px-4 text-white rounded font-bold text-xs admin-only-col" style="display:none">Excel</button>
+        </div>
+        <table id="mainTable" class="w-full text-right border-collapse">
+            <thead><tr class="bg-slate-100 text-[10px] font-bold border-b"><th class="p-3">الموظف</th><th>المنطقة</th><th>المستوى</th><th>التخصص</th><th>البرنامج</th><th class="no-print admin-only-col" style="display:none">إجراء</th></tr></thead>
+            <tbody id="reportTableBody" class="text-[11px]"></tbody>
+        </table>
+    </div>
+
+    <!-- Analytics Tab -->
+    <div id="viewAnalytics" class="hidden bg-white border-x border-b shadow-xl p-6">
+        <div class="flex justify-between items-center mb-6 no-print">
+            <h2 class="text-lg font-bold text-blue-900 border-r-4 border-blue-900 pr-3">إحصائيات تجميع البرامج</h2>
+            <div class="flex gap-2">
+                <button onclick="exportToExcel('statsTable', 'إحصاء_شامل')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold flex items-center gap-2 shadow-lg transition"><span>📊 تصدير Excel</span></button>
+                <button onclick="printAnalytics()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-bold flex items-center gap-2 shadow-lg transition"><span>🖨️ طباعة الإحصاء</span></button>
+            </div>
+        </div>
+        <div class="print-only mb-8 border-b-2 border-black pb-4 relative">
+            <img src="https://i.ibb.co/tP8bvyP5/images.jpg" alt="شركة مياه كفر الشيخ" style="position:absolute; left:0; top:0; width:80px; height:auto; object-fit:contain;" />
+            <div class="text-center">
+                <h2 class="text-2xl font-bold">تقرير إجمالي الاحتياجات التدريبية</h2>
+                <p>شركة مياه كفر الشيخ - الإدارة العامة للتدريب</p>
+                <p id="printDate" class="text-sm mt-2"></p>
+            </div>
+        </div>
+        <table id="statsTable" class="w-full text-right border">
+            <thead>
+                <tr class="bg-slate-700 text-white text-xs print:bg-gray-200 print:text-black">
+                    <th class="p-3 border">اسم البرنامج التدريبي المقترح</th>
+                    <th class="p-3 border text-center">إجمالي عدد المستهدفين</th>
+                    <th class="p-3 border text-center no-print">التفاصيل</th>
+                </tr>
+            </thead>
+            <tbody id="analyticsTableBody" class="text-sm"></tbody>
+        </table>
+        <div class="print-only mt-10">
+            <div style="display: flex; justify-content: space-between; text-align: center; font-weight: bold; font-size: 16px; line-height: 1.8;">
+                <div style="flex: 1;">
+                    <p>مدير ادارة التدريب</p>
+                </div>
+                <div style="flex: 1;">
+                    <p>مدير عام</p>
+                    <p>الادارة العامة للتدريب</p>
+                    <p>الاستاذ / علاء محمد رزق</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback Tab (Normal Users) -->
+    <div id="viewFeedback" class="hidden bg-white p-6 border-x border-b rounded-b-2xl shadow-xl no-print">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <button onclick="openTraineeFeedbackModal('المتدرب')" class="bg-blue-50 hover:bg-blue-100 border-2 border-blue-200 rounded-2xl p-8 flex flex-col items-center justify-center gap-4 transition shadow-sm group">
+                <div class="bg-blue-600 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl group-hover:scale-110 transition">🧑‍🎓</div>
+                <h3 class="text-xl font-bold text-blue-900">نموذج يُملى بواسطة المتدرب</h3>
+            </button>
+            <button onclick="openTraineeFeedbackModal('الرئيس المباشر')" class="bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-200 rounded-2xl p-8 flex flex-col items-center justify-center gap-4 transition shadow-sm group">
+                <div class="bg-emerald-600 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl group-hover:scale-110 transition">👔</div>
+                <h3 class="text-xl font-bold text-emerald-900">نموذج يُملى بواسطة الرئيس المباشر</h3>
+            </button>
+        </div>
+    </div>
+
+    <!-- Feedback Reports Tab (Admin Only) -->
+    <div id="viewFeedbackReports" class="hidden bg-white p-6 border-x border-b rounded-b-2xl shadow-xl no-print">
+        <h2 class="text-xl font-bold text-blue-900 mb-4 border-b-2 border-blue-900 inline-block pb-1">التقارير الإحصائية (نماذج المردود)</h2>
+        
+        <!-- Search and Filter -->
+        <div class="bg-slate-50 p-4 rounded-xl border mb-6 flex flex-col md:flex-row gap-4">
+            <input type="text" id="filterReportName" oninput="renderFeedbackReports()" placeholder="بحث باسم المتدرب..." class="flex-1 p-2 border rounded text-sm font-bold">
+            <select id="filterReportCourse" onchange="renderFeedbackReports()" class="flex-1 p-2 border rounded text-sm font-bold text-blue-900">
+                <option value="">-- كل البرامج --</option>
+            </select>
+        </div>
+
+        <div id="feedbackReportsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <p class="text-slate-400">جاري التحميل...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div id="adminToast">👑 مرحبا بك، أنت الآن في صلاحيات مدير الموقع</div>
+
+<!-- Trainee Feedback Modal -->
+<div id="traineeFeedbackModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col modal-content shadow-2xl">
+        <div class="p-4 bg-blue-900 text-white flex justify-between items-center">
+            <h3 id="feedbackModalTitle" class="font-bold text-lg">📝 نموذج تقييم البرنامج التدريبي</h3>
+            <button onclick="closeTraineeFeedbackModal()" class="text-2xl leading-none">&times;</button>
+        </div>
+        <div class="p-6 overflow-y-auto space-y-6">
+            <!-- Trainee Search -->
+            <div class="bg-slate-50 p-4 rounded-xl border">
+                <label class="block text-sm font-bold text-blue-900 mb-2">اسم المتدرب</label>
+                <div class="relative">
+                    <input type="text" id="fbTraineeSearch" oninput="searchTraineeForFeedback()" placeholder="ابحث عن اسم المتدرب..." class="w-full p-2 border rounded">
+                    <div id="fbTraineeDropdown" class="hidden absolute w-full bg-white border mt-1 max-h-40 overflow-y-auto z-10 shadow-lg rounded"></div>
+                </div>
+                <div class="mt-2 text-sm text-slate-600 font-bold hidden" id="fbTraineeRegionDisplay">المنطقة: <span id="fbTraineeRegionValue" class="text-emerald-600"></span></div>
+            </div>
+
+            <!-- Course Selection -->
+            <div class="bg-slate-50 p-4 rounded-xl border">
+                <label class="block text-sm font-bold text-blue-900 mb-2">اسم البرنامج التدريبي</label>
+                <select id="fbCourseSelect" onchange="autoFillCourseDetails()" class="w-full p-2 border rounded">
+                    <option value="">-- اختر البرنامج --</option>
+                </select>
+                <div class="grid grid-cols-2 gap-4 mt-4 text-sm font-bold text-slate-700 hidden" id="fbCourseDetailsDisplay">
+                    <div>تاريخ التنفيذ: <span id="fbCourseDateDisplay" class="text-blue-600"></span></div>
+                    <div>اسم المدرب: <span id="fbTrainerDisplay" class="text-blue-600"></span></div>
+                </div>
+            </div>
+
+            <!-- Trainee Questions -->
+            <div id="traineeQuestionsForm" class="hidden flex flex-col gap-6 mt-6 border-t pt-6">
+                <h4 class="font-bold text-blue-900 text-lg flex items-center gap-2"><span class="bg-blue-100 text-blue-600 p-2 rounded-lg">📋</span> أسئلة التقييم (نموذج المتدرب)</h4>
+                
+                <div class="space-y-6">
+                    <!-- Q1 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">1. تم الترشيح للبرنامج التدريبي بناءً علي:</p>
+                        <div class="flex flex-col gap-3">
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q1" value="رغبتك الشخصية" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">رغبتك الشخصية</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q1" value="مديرك في العمل" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">مديرك في العمل</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q1" value="الاثنين معاً" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">الاثنين معاً</span></label>
+                        </div>
+                    </div>
+
+                    <!-- Q2 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">2. تم الترشيح للتدريب بهدف:</p>
+                        <div class="flex flex-col gap-3">
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q2" value="النقل إلى وظيفة أخرى" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">النقل إلى وظيفة أخرى</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q2" value="اكتساب المزيد من المعرفة عن الوظيفة الحالية" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">اكتساب المزيد من المعرفة عن الوظيفة الحالية</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q2" value="زيادة مهاراتك في العمل" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">زيادة مهاراتك في العمل</span></label>
+                        </div>
+                    </div>
+
+                    <!-- Q3 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">3. هل يوجد علاقة بين وظيفتك الحالية وبين البرنامج الذي حصلت عليه؟</p>
+                        <div class="flex gap-6">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q3" value="نعم" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q3" value="لا" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                    </div>
+
+                    <!-- Q4 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">4. هل اكتسبت مهارات جديدة؟</p>
+                        <div class="flex gap-6 mb-3">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q4" value="نعم" class="w-4 h-4 text-blue-600" onchange="toggleBox('q4_box', true)"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q4" value="لا" class="w-4 h-4 text-blue-600" onchange="toggleBox('q4_box', false)"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                        <div id="q4_box" class="hidden transition-all duration-300 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <p class="text-sm font-bold text-blue-900 mb-2">أذكرها؟</p>
+                            <textarea id="fbT_Q4_Details" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Q5 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">5. هل اكتسبت معارف جديدة؟ أذكرها؟</p>
+                        <textarea id="fbT_Q5" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                    </div>
+
+                    <!-- Q6 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">6. هل تطبق المهارات التي اكتسبتها من التدريب في العمل؟</p>
+                        <textarea id="fbT_Q6" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                    </div>
+
+                    <!-- Q7 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-4">7. ما هي الأشياء التي تعوقك عن تطبيق ما تدربت عليه؟ (يمكن اختيار أكثر من إجابة)</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="مواقع العمل" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">مواقع العمل</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="الحوافز" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">الحوافز</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="التغذية العكسية" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">التغذية العكسية</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="عدم وجود المعدات والأجهزة" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">عدم وجود المعدات والأجهزة</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="التفويض" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">التفويض</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded"><input type="checkbox" name="fbT_Q7" value="أشياء أخرى" class="w-4 h-4 text-blue-600 rounded"> <span class="text-sm font-bold text-slate-600">أشياء أخرى</span></label>
+                        </div>
+                        <p class="font-bold text-slate-700 mb-2 text-sm">الحلول من وجهة نظرك:</p>
+                        <textarea id="fbT_Q7_Solutions" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                    </div>
+
+                    <!-- Q8 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">8. هل تستخدم المعلومات التي اكتسبتها في التدريب في حل مشاكل العمل؟</p>
+                        <div class="flex gap-6">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q8" value="نعم" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q8" value="لا" class="w-4 h-4 text-blue-600"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                    </div>
+
+                    <!-- Q9 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">9. ما هي البرامج أو الأجزاء أو الموضوعات التي ترى ضرورة إضافتها أو التركيز عليها؟</p>
+                        <textarea id="fbT_Q9" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                    </div>
+
+                    <!-- Q10 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">10. هل قمت بتقديم أية مقترحات لتحسين العمل؟</p>
+                        <div class="flex gap-6 mb-3">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q10" value="نعم" class="w-4 h-4 text-blue-600" onchange="toggleBox('q10_box', true)"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q10" value="لا" class="w-4 h-4 text-blue-600" onchange="toggleBox('q10_box', false)"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                        <div id="q10_box" class="hidden transition-all duration-300 space-y-3 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <div>
+                                <p class="text-sm font-bold text-blue-900 mb-2">ما هي هذه المقترحات؟</p>
+                                <textarea id="fbT_Q10_P1" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-white focus:border-blue-500 outline-none transition min-h-[60px]"></textarea>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-blue-900 mb-2">أي من هذه المقترحات يتم تطبيقها؟</p>
+                                <textarea id="fbT_Q10_P2" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-white focus:border-blue-500 outline-none transition min-h-[60px]"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Q11 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">11. هل ترى ضرورة ترشيح أي من زملائك للبرنامج التدريبي الذي حصلت عليه؟</p>
+                        <div class="flex gap-6 mb-3">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q11" value="نعم" class="w-4 h-4 text-blue-600" onchange="toggleBox('q11_box', true)"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbT_Q11" value="لا" class="w-4 h-4 text-blue-600" onchange="toggleBox('q11_box', false)"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                        <div id="q11_box" class="hidden transition-all duration-300 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <p class="text-sm font-bold text-blue-900 mb-2">أذكر أسماء زملائك والبرامج التي ترشحهم لها:</p>
+                            <textarea id="fbT_Q11_Details" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-white focus:border-blue-500 outline-none transition min-h-[80px]"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manager Questions -->
+            <div id="managerQuestionsForm" class="hidden flex flex-col gap-6 mt-6 border-t pt-6">
+                <h4 class="font-bold text-emerald-900 text-lg flex items-center gap-2"><span class="bg-emerald-100 text-emerald-600 p-2 rounded-lg">👔</span> أسئلة التقييم (نموذج الرئيس المباشر)</h4>
+                
+                <div class="space-y-6">
+                    <!-- Q1 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">1. الهدف من الترشيح للبرنامج:</p>
+                        <p class="text-sm font-bold text-emerald-800 mb-2">تم الترشيح لهذا البرنامج بهدف:</p>
+                        <div class="flex flex-col gap-3 mb-4">
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbM_Q1A" value="تحسين الإنتاج" class="w-4 h-4 text-emerald-600"> <span class="text-sm font-bold text-slate-600">تحسين الإنتاج</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbM_Q1A" value="زيادة القدرة على حل مشاكل العمل" class="w-4 h-4 text-emerald-600"> <span class="text-sm font-bold text-slate-600">زيادة القدرة على حل مشاكل العمل</span></label>
+                            <label class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbM_Q1A" value="الترشيح لوظيفة أخرى" class="w-4 h-4 text-emerald-600"> <span class="text-sm font-bold text-slate-600">الترشيح لوظيفة أخرى</span></label>
+                        </div>
+                        <p class="text-sm font-bold text-emerald-800 mb-2">هل تم تحقيق الهدف؟</p>
+                        <div class="flex gap-6 mb-3">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbM_Q1B" value="نعم" class="w-4 h-4 text-emerald-600" onchange="toggleBox('mq1_box', false)"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"><input type="radio" name="fbM_Q1B" value="لا" class="w-4 h-4 text-emerald-600" onchange="toggleBox('mq1_box', true)"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                        <div id="mq1_box" class="hidden transition-all duration-300 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <p class="text-sm font-bold text-blue-900 mb-2">اذكر السبب:</p>
+                            <textarea id="fbM_Q1_Reason" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 outline-none transition min-h-[60px]"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Q2 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">2. مؤشرات الأداء:</p>
+                        <div class="space-y-4">
+                            <div>
+                                <p class="text-sm font-bold text-emerald-800 mb-2">كم عدد الحوادث أو المشكلات التي وقعت أو قابلت المتدرب من وجهة نظرك أثناء العمل؟</p>
+                                <input type="number" id="fbM_Q2_Num" class="w-32 p-2 border border-slate-300 rounded-lg text-sm outline-none focus:border-emerald-500" placeholder="مثال: 0">
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-emerald-800 mb-2">اذكر هذه الحوادث أو المشكلات أو الصعوبات:</p>
+                                <textarea id="fbM_Q2_Details" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none transition min-h-[60px]"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Q3 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-x-auto">
+                        <p class="font-bold text-slate-800 mb-3">3. ما هو أداء الموظف في المجالات الآتية؟</p>
+                        <table class="w-full text-sm text-right border-collapse min-w-[600px]">
+                            <thead>
+                                <tr class="bg-emerald-50 text-emerald-900 border-b-2 border-emerald-200">
+                                    <th class="p-3 w-1/2">مجال التقييم</th>
+                                    <th class="p-3 text-center">ضعيف</th>
+                                    <th class="p-3 text-center">مقبول</th>
+                                    <th class="p-3 text-center">جيد</th>
+                                    <th class="p-3 text-center">جيد جداً</th>
+                                    <th class="p-3 text-center">ممتاز</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="border-b hover:bg-slate-50 transition">
+                                    <td class="p-3 font-bold text-slate-700">1. مدى قدرة الموظف على استخدام المهارات الفنية في كافة أوجه العمل</td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_1" value="ضعيف" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_1" value="مقبول" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_1" value="جيد" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_1" value="جيد جداً" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_1" value="ممتاز" class="w-4 h-4 text-emerald-600"></td>
+                                </tr>
+                                <tr class="border-b hover:bg-slate-50 transition">
+                                    <td class="p-3 font-bold text-slate-700">2. مستوى أداء الموظف للوظيفة بشكل مستمر أثناء ساعات العمل</td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_2" value="ضعيف" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_2" value="مقبول" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_2" value="جيد" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_2" value="جيد جداً" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_2" value="ممتاز" class="w-4 h-4 text-emerald-600"></td>
+                                </tr>
+                                <tr class="border-b hover:bg-slate-50 transition">
+                                    <td class="p-3 font-bold text-slate-700">3. مدى استعداد الموظف لمحاولة تنفيذ جوانب من الوظيفة لم ينفذها من قبل</td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_3" value="ضعيف" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_3" value="مقبول" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_3" value="جيد" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_3" value="جيد جداً" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_3" value="ممتاز" class="w-4 h-4 text-emerald-600"></td>
+                                </tr>
+                                <tr class="border-b hover:bg-slate-50 transition">
+                                    <td class="p-3 font-bold text-slate-700">4. مستوى أداء الموظف كعضو في فريق العمل</td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_4" value="ضعيف" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_4" value="مقبول" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_4" value="جيد" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_4" value="جيد جداً" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_4" value="ممتاز" class="w-4 h-4 text-emerald-600"></td>
+                                </tr>
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="p-3 font-bold text-slate-700">5. هل أصبح سلوك الموظف مثالاً جيداً في الانضباط والالتزام؟</td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_5" value="ضعيف" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_5" value="مقبول" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_5" value="جيد" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_5" value="جيد جداً" class="w-4 h-4 text-emerald-600"></td>
+                                    <td class="p-3 text-center"><input type="radio" name="fbM_Q3_5" value="ممتاز" class="w-4 h-4 text-emerald-600"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Q4 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">4. التقييم الكلي للأداء:</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                <p class="text-sm font-bold text-emerald-800 mb-2">أ. قبل التدريب:</p>
+                                <div class="flex flex-wrap gap-4">
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4A" value="ضعيف" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">ضعيف</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4A" value="مقبول" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">مقبول</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4A" value="جيد" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">جيد</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4A" value="ممتاز" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">ممتاز</span></label>
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                <p class="text-sm font-bold text-emerald-800 mb-2">ب. بعد التدريب:</p>
+                                <div class="flex flex-wrap gap-4">
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4B" value="ضعيف" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">ضعيف</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4B" value="مقبول" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">مقبول</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4B" value="جيد" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">جيد</span></label>
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="fbM_Q4B" value="ممتاز" class="w-4 h-4 text-emerald-600"><span class="text-sm font-bold text-slate-600">ممتاز</span></label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Q5 -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                        <p class="font-bold text-slate-800 mb-3">5. المقترحات:</p>
+                        
+                        <p class="text-sm font-bold text-emerald-800 mb-2">هل قدم المتدرب أية مقترحات بعد التدريب؟</p>
+                        <div class="flex gap-6 mb-3">
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50"><input type="radio" name="fbM_Q5A" value="نعم" class="w-4 h-4 text-emerald-600" onchange="toggleBox('mq5_box', true)"> <span class="text-sm font-bold text-slate-600">نعم</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-slate-50"><input type="radio" name="fbM_Q5A" value="لا" class="w-4 h-4 text-emerald-600" onchange="toggleBox('mq5_box', false)"> <span class="text-sm font-bold text-slate-600">لا</span></label>
+                        </div>
+                        
+                        <div id="mq5_box" class="hidden transition-all duration-300 space-y-4 bg-slate-50 p-4 rounded-lg border border-slate-200 mb-4">
+                            <div>
+                                <p class="text-sm font-bold text-blue-900 mb-2">اذكر هذه المقترحات:</p>
+                                <textarea id="fbM_Q5_P1" class="w-full p-2 border border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 outline-none transition min-h-[50px]"></textarea>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-blue-900 mb-2">أي من المقترحات السابقة تم تنفيذه؟</p>
+                                <textarea id="fbM_Q5_P2" class="w-full p-2 border border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 outline-none transition min-h-[50px]"></textarea>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-blue-900 mb-2">لماذا لم يتم تنفيذ المقترحات الأخرى؟</p>
+                                <div class="flex flex-wrap gap-3 mb-2">
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-600 hover:bg-white p-1 rounded"><input type="checkbox" name="fbM_Q5_Reasons" value="عدم وجود أجهزة" class="rounded text-emerald-600"> عدم وجود أجهزة</label>
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-600 hover:bg-white p-1 rounded"><input type="checkbox" name="fbM_Q5_Reasons" value="الروتين" class="rounded text-emerald-600"> الروتين</label>
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-600 hover:bg-white p-1 rounded"><input type="checkbox" name="fbM_Q5_Reasons" value="موقع العمل" class="rounded text-emerald-600"> موقع العمل</label>
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-600 hover:bg-white p-1 rounded"><input type="checkbox" name="fbM_Q5_Reasons" value="ضعف الإمكانيات" class="rounded text-emerald-600"> ضعف الإمكانيات</label>
+                                </div>
+                                <input type="text" id="fbM_Q5_ReasonsOther" placeholder="أشياء أخرى (اذكرها)..." class="w-full p-2 border border-slate-300 rounded-lg text-sm bg-white focus:border-emerald-500 outline-none">
+                            </div>
+                        </div>
+
+                        <p class="text-sm font-bold text-emerald-800 mb-2 mt-4">ما هي المقترحات الشخصية لتحسين التدريب؟</p>
+                        <textarea id="fbM_Q5_B" class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none transition min-h-[60px] mb-4"></textarea>
+
+                        <p class="text-sm font-bold text-emerald-800 mb-2">ما هي مقترحاتك لتطوير الموظف؟</p>
+                        <div class="space-y-2">
+                            <input type="text" id="fbM_Q5_C1" placeholder="أ. فنياً..." class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none transition">
+                            <input type="text" id="fbM_Q5_C2" placeholder="ب. إدارياً وذاتياً..." class="w-full p-3 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none transition">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <button onclick="submitFeedbackReport()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-lg transition text-lg">إرسال النموذج</button>
+        </div>
+    </div>
+</div>
+
+<!-- Report Details Modal -->
+<div id="reportDetailsModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col modal-content shadow-2xl">
+        <div class="p-4 bg-blue-900 text-white flex justify-between items-center no-print">
+            <h3 class="font-bold">تفاصيل نموذج التقييم</h3>
+            <div class="flex gap-2">
+                <button onclick="printReportDetails()" class="bg-emerald-500 text-white px-3 py-1 rounded text-xs font-bold">🖨️ طباعة التقرير</button>
+                <button onclick="closeReportDetailsModal()" class="text-2xl leading-none">&times;</button>
+            </div>
+        </div>
+        <div class="p-8">
+            <div class="print-only pb-4 mb-6 border-b-2 border-black" style="overflow:hidden;">
+                <div style="float:right; text-align:right; line-height: 1.5;">
+                    <p style="font-size:16px; font-weight:bold; color:#000; margin:0;">شركة مياه الشرب والصرف الصحي بكفر الشيخ</p>
+                    <p style="font-size:15px; font-weight:bold; color:#000; margin:0;">قطاع الموارد البشرية والتدريب</p>
+                    <p style="font-size:15px; font-weight:bold; color:#000; margin:0;">الإدارة العامة للتدريب</p>
+                </div>
+                <div style="float:left;">
+                    <img src="https://i.ibb.co/tP8bvyP5/images.jpg" alt="شركة مياه كفر الشيخ" style="width:80px; height:auto; object-fit:contain;" />
+                </div>
+                <div style="clear:both;"></div>
+            </div>
+            <h2 id="repDetTitle" class="text-2xl font-bold text-center text-blue-900 mb-8 underline">تقرير تقييم البرنامج التدريبي</h2>
+            <div class="grid grid-cols-2 gap-y-4 gap-x-8 text-sm md:text-base font-bold text-slate-800 mb-8 border border-slate-300 p-6 rounded-xl">
+                <div>اسم المتدرب: <span id="repDetTrainee" class="font-normal text-blue-700"></span></div>
+                <div>المنطقة: <span id="repDetRegion" class="font-normal text-blue-700"></span></div>
+                <div class="col-span-2">اسم البرنامج التدريبي: <span id="repDetCourse" class="font-normal text-blue-700"></span></div>
+                <div class="col-span-2">تاريخ التنفيذ: <span id="repDetDate" class="font-normal text-blue-700"></span></div>
+                <div class="col-span-2">اسم المدرب: <span id="repDetTrainer" class="font-normal text-blue-700"></span></div>
+            </div>
+            <div class="border border-slate-300 rounded-xl p-6 shadow-sm bg-slate-50">
+                <h4 class="font-bold text-blue-900 mb-6 border-b-2 border-blue-200 pb-2 text-xl">نتائج التقييم التفصيلية</h4>
+                <div id="repDetAnswersList" class="space-y-2 text-sm">
+                    <p class="text-slate-400">جاري التحميل...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Trainee Modal -->
+<div id="traineeModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col modal-content">
+        <div class="p-4 bg-blue-900 text-white flex justify-between items-center no-print">
+            <h3 id="modalTitle" class="font-bold">كشف الأسماء</h3>
+            <div class="flex gap-2">
+                <button onclick="exportToExcel('modalTable', 'كشف_اسماء')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded text-xs font-bold transition">📊 تصدير Excel</button>
+                <button onclick="printModal()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-bold transition">🖨️ طباعة الكشف</button>
+                <button onclick="closeModal()" class="text-2xl leading-none mr-2">&times;</button>
+            </div>
+        </div>
+        <div class="print-only pb-4 mb-4" style="border-bottom: 2px solid #000;">
+            <!-- هيدر الشركة -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                <div style="text-align:right; line-height: 1.5;">
+                    <p style="font-size:16px; font-weight:bold; color:#000; margin:0;">شركة مياه الشرب والصرف الصحي بكفر الشيخ</p>
+                    <p style="font-size:15px; font-weight:bold; color:#000; margin:0;">قطاع الموارد البشرية والتدريب</p>
+                    <p style="font-size:15px; font-weight:bold; color:#000; margin:0;">الإدارة العامة للتدريب</p>
+                </div>
+                <!-- لوجو الشركة -->
+                <img src="https://i.ibb.co/tP8bvyP5/images.jpg" alt="شركة مياه كفر الشيخ"
+                     style="width:80px; height:auto; object-fit:contain;" />
+            </div>
+            <div style="border-top:1px solid #cbd5e1; padding-top:10px; margin-top:6px; text-align:center;">
+                <h2 style="font-size:16px; font-weight:bold; margin:0 0 4px;">بيان بأسماء المرشحين للبرنامج التدريبي:</h2>
+                <h3 id="printModalTitle" style="font-size:20px; font-weight:900; color:#1e3a8a; text-decoration:underline; margin:0;"></h3>
+            </div>
+        </div>
+        <div id="modalBody" class="p-4 overflow-y-auto">
+            <table id="modalTable" class="w-full text-right text-xs border">
+                <thead><tr class="bg-slate-50 border-b"><th class="p-2 border">م</th><th class="p-2 border">الاسم</th><th class="p-2 border">المنطقة</th><th class="p-2 border">المستوى</th></tr></thead>
+                <tbody id="modalTableBody"></tbody>
+            </table>
+            <div class="print-only mt-10">
+                <div style="display: flex; justify-content: space-between; text-align: center; font-weight: bold; font-size: 16px; line-height: 1.8;">
+                    <div style="flex: 1;">
+                        <p>مدير ادارة التدريب</p>
+                    </div>
+                    <div style="flex: 1;">
+                        <p>مدير عام</p>
+                        <p>الادارة العامة للتدريب</p>
+                        <p>الاستاذ / علاء محمد رزق</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== ADMIN LOGIN DIALOG ===== -->
+<div id="adminLoginModal" class="hidden fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+        <div class="bg-blue-900 text-white p-4 flex justify-between items-center">
+            <h3 class="font-bold text-lg">🔐 دخول لوحة التحكم</h3>
+            <button onclick="closeAdminLogin()" class="text-2xl leading-none opacity-70 hover:opacity-100">&times;</button>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">كلمة المرور</label>
+                <input type="password" id="adminPasswordInput" placeholder="أدخل كلمة المرور..." class="w-full p-3 border-2 rounded-lg text-sm focus:border-blue-500 outline-none" onkeydown="if(event.key==='Enter') checkAdminPassword()">
+            </div>
+            <p id="adminLoginError" class="hidden text-red-500 text-xs font-bold">❌ كلمة المرور غير صحيحة</p>
+            <button onclick="checkAdminPassword()" class="w-full bg-blue-800 hover:bg-blue-900 text-white font-bold py-3 rounded-xl transition">دخول</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===== ADMIN PANEL ===== -->
+<div id="adminPanel" class="hidden fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-2">
+    <div class="bg-white rounded-2xl w-full max-w-[90vw] md:max-w-6xl max-h-[95vh] overflow-hidden flex flex-col shadow-2xl">
+        <!-- Admin Header -->
+        <div class="bg-blue-900 text-white p-4 flex justify-between items-center flex-shrink-0">
+            <h2 class="font-bold text-lg">⚙️ لوحة تحكم المدير</h2>
+            <button onclick="closeAdminPanel()" class="text-2xl leading-none opacity-70 hover:opacity-100">&times;</button>
+        </div>
+
+        <!-- Admin Tabs -->
+        <div class="flex border-b bg-slate-50 flex-shrink-0">
+            <button onclick="switchAdminTab('specialties')" id="adminTabSpec" class="flex-1 py-3 font-bold text-sm border-b-4 border-blue-700 text-blue-700">التخصصات والبرامج</button>
+            <button onclick="switchAdminTab('strategic')" id="adminTabStrat" class="flex-1 py-3 font-bold text-sm text-slate-500 border-b-4 border-transparent">البرامج الاستراتيجية</button>
+            <button onclick="switchAdminTab('feedbackData')" id="adminTabFeedbackData" class="flex-1 py-3 font-bold text-sm text-slate-500 border-b-4 border-transparent">بيانات نماذج التدريب</button>
+        </div>
+
+        <!-- ===== TAB: Specialties ===== -->
+        <div id="adminViewSpec" class="flex flex-1 overflow-hidden">
+            <!-- Left: List of specialties -->
+            <div class="w-1/3 border-l overflow-y-auto bg-slate-50">
+                <div class="p-3 border-b bg-white">
+                    <p class="text-xs font-bold text-slate-600 mb-2">➕ إضافة تخصص جديد</p>
+                    <div class="flex gap-1">
+                        <input type="text" id="newSpecName" placeholder="اسم التخصص..." class="flex-1 p-2 border rounded text-sm">
+                        <button onclick="addSpecialty()" class="bg-emerald-600 text-white px-3 py-2 rounded text-xs font-bold">إضافة</button>
+                    </div>
+                </div>
+                <div id="adminSpecList" class="divide-y">
+                    <p class="text-center text-slate-400 text-xs p-4">جاري التحميل...</p>
+                </div>
+            </div>
+
+            <!-- Right: Items for selected specialty -->
+            <div class="flex-1 overflow-y-auto p-4">
+                <div id="adminItemsPanel" class="hidden space-y-3">
+                    <div class="flex justify-between items-center">
+                        <h3 id="adminItemsTitle" class="font-bold text-blue-900 text-base"></h3>
+                        <button onclick="deleteSpecialty()" class="bg-red-500 text-white text-xs px-3 py-1 rounded-lg">🗑️ حذف التخصص كله</button>
+                    </div>
+                    <!-- Add new item -->
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                        <p class="text-xs font-bold text-amber-800">➕ إضافة قصور/برنامج جديد</p>
+                        <input type="text" id="newItemIssue" placeholder="القصور الملحوظ..." class="w-full p-2 border rounded text-sm">
+                        <input type="text" id="newItemCourse" placeholder="البرنامج التدريبي المقترح..." class="w-full p-2 border rounded text-sm">
+                        <button onclick="addItemToSpecialty()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full">إضافة</button>
+                    </div>
+                    <!-- Items list -->
+                    <div id="adminItemsList" class="space-y-2"></div>
+                </div>
+                <div id="adminItemsEmpty" class="flex items-center justify-center h-full">
+                    <p class="text-slate-400 text-sm">← اختر تخصصاً من القائمة</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== TAB: Strategic Programs ===== -->
+        <div id="adminViewStrat" class="hidden flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-2">
+                <p class="text-xs font-bold text-blue-800">➕ إضافة برنامج استراتيجي جديد</p>
+                <div class="flex gap-2">
+                    <input type="text" id="newStratCourse" placeholder="اسم البرنامج الاستراتيجي..." class="flex-1 p-2 border rounded text-sm">
+                    <button onclick="addStrategicCourse()" class="bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold">إضافة</button>
+                </div>
+            </div>
+            <div id="adminStratList" class="space-y-2">
+                <p class="text-center text-slate-400 text-xs p-4">جاري التحميل...</p>
+            </div>
+        </div>
+
+        <!-- ===== TAB: Feedback Data ===== -->
+        <div id="adminViewFeedbackData" class="hidden flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-2">
+                <p class="text-xs font-bold text-blue-800">➕ إضافة برنامج للتقييم</p>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+                    <input type="text" id="fbCourseName" placeholder="اسم البرنامج..." class="p-2 border rounded text-sm md:col-span-2">
+                    <input type="text" id="fbTrainerName" placeholder="اسم المدرب..." class="p-2 border rounded text-sm md:col-span-2">
+                    <div class="flex items-center gap-2 bg-white border rounded p-1 md:col-span-2">
+                        <span class="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">من</span>
+                        <input type="text" id="fbCourseDateFrom" placeholder="تاريخ البدء" onfocus="this.type='date'" onblur="if(!this.value)this.type='text'" class="flex-1 p-1 outline-none text-sm text-slate-700 text-right">
+                    </div>
+                    <div class="flex items-center gap-2 bg-white border rounded p-1 md:col-span-2">
+                        <span class="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">إلى</span>
+                        <input type="text" id="fbCourseDateTo" placeholder="تاريخ الانتهاء" onfocus="this.type='date'" onblur="if(!this.value)this.type='text'" class="flex-1 p-1 outline-none text-sm text-slate-700 text-right">
+                    </div>
+                </div>
+                
+                <div class="mt-4 border-t border-blue-100 pt-4">
+                    <p class="text-xs font-bold text-slate-700 mb-2">👥 إضافة متدربين للبرنامج (إلزامي للبحث والتقييم)</p>
+                    <div class="flex gap-2 relative">
+                        <input type="text" id="fbSearchStaff" oninput="filterFbStaff()" placeholder="ابحث باسم الموظف (مثال: أحمد)..." class="flex-1 p-2 border rounded text-sm border-blue-300 outline-none focus:border-blue-500 transition">
+                        <div id="fbStaffDropdown" class="hidden absolute top-full left-0 right-0 bg-white border shadow-2xl max-h-96 overflow-y-auto z-10 rounded-b-lg"></div>
+                    </div>
+                    <div id="fbSelectedStaffContainer" class="mt-2 flex flex-wrap gap-2"></div>
+                </div>
+
+                <button onclick="addFeedbackCourse()" class="w-full bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-bold mt-2 transition">إضافة للسيرفر</button>
+            </div>
+            <div id="adminFeedbackCourseList" class="space-y-2">
+                <p class="text-center text-slate-400 text-xs p-4">جاري التحميل...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ==============================
+    // Firebase Init
+    // ==============================
+    const firebaseConfig = { databaseURL: "https://training-tna-default-rtdb.firebaseio.com" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let staffData = [];
+    let allNeeds = {};
+    let isOrgAuthenticated = false;
+    let baseData = {}; // loaded from Firebase
+    let selectedAdminSpecKey = null;
+    let selectedAdminSpecLabel = "";
+    let isAdminLoggedIn = false; // admin session flag
+
+    // ==============================
+    // Firebase Listeners
+    // ==============================
+
+    // Load specialties from Firebase (under dynamic_categories/specialties)
+    db.ref('dynamic_categories/specialties').on('value', (snap) => {
+        baseData = snap.val() || {};
+        populateCategoryDropdown();
+        refreshAdminSpecList();
+    });
+
+    // Load strategic courses from Firebase (under dynamic_categories/strategic_courses)
+    db.ref('dynamic_categories/strategic_courses').on('value', (snap) => {
+        const data = snap.val() || {};
+        const sel = document.getElementById('orgCourseSelect');
+        sel.innerHTML = '<option value="">-- اختر البرنامج الاستراتيجي --</option>';
+        Object.entries(data).forEach(([k, v]) => {
+            sel.add(new Option(v.name, v.name));
+        });
+        refreshAdminStratList(data);
+    });
+
+    // Load training needs
+    let allFeedbackCourses = {};
+    let allFeedbackReports = {};
+
+    db.ref('feedback_courses').on('value', snap => {
+        allFeedbackCourses = snap.val() || {};
+        renderFeedbackCourses();
+        updateFeedbackCourseDropdown();
+    });
+
+    db.ref('feedback_reports').on('value', snap => {
+        allFeedbackReports = snap.val() || {};
+        renderFeedbackReports();
+    });
+
+    db.ref('training_needs').on('value', (snap) => {
+        allNeeds = snap.val() || {};
+        renderReportTable();
+    });
+
+    function renderReportTable() {
+        const b = document.getElementById('reportTableBody');
+        b.innerHTML = "";
+        Object.keys(allNeeds).reverse().forEach(k => {
+            const e = allNeeds[k];
+            const deleteCell = isAdminLoggedIn
+                ? `<td class="text-center no-print"><button onclick="deleteEntry('${k}')" class="text-red-400 hover:text-red-600 font-bold px-2 py-1 rounded hover:bg-red-50 transition">🗑️ حذف</button></td>`
+                : `<td class="text-center no-print admin-only-col" style="display:none"></td>`;
+            b.innerHTML += `<tr class="border-b">
+                <td class="p-2 font-bold">${e.name}</td>
+                <td class="text-center">${e.region}</td>
+                <td class="text-center">${e.level}</td>
+                <td class="text-center text-slate-500">${e.cat}</td>
+                <td>${e.course}</td>
+                ${deleteCell}
+            </tr>`;
+        });
+    }
+
+    // Load staff
+    db.ref('global_staff_list').on('value', (s) => {
+        staffData = s.val() || [];
+        populateStaff();
+        updateRegionFilter();
+    });
+
+    // ==============================
+    // Tab switching
+    // ==============================
+    function switchTab(t) {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        const activeBtn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+        if(activeBtn) activeBtn.classList.add('active');
+        
+        document.getElementById('viewInput').classList.toggle('hidden', t !== 'input');
+        document.getElementById('viewDisplay').classList.toggle('hidden', t !== 'display');
+        document.getElementById('viewAnalytics').classList.toggle('hidden', t !== 'analytics');
+        document.getElementById('viewFeedback').classList.toggle('hidden', t !== 'feedback');
+        document.getElementById('viewFeedbackReports').classList.toggle('hidden', t !== 'feedbackReports');
+        
+        if (t === 'analytics') {
+            renderAnalyticsTable();
+            document.getElementById('printDate').innerText = "تاريخ التقرير: " + new Date().toLocaleDateString('ar-EG');
+        }
+    }
+
+    // ==============================
+    // Level / Auth
+    // ==============================
+    function handleLevelChange() {
+        const lvl = document.querySelector('input[name="tnaLevel"]:checked').value;
+        const norm = document.getElementById('normalFields');
+        const auth = document.getElementById('orgAuthBox');
+        const org = document.getElementById('orgFields');
+        if (lvl === 'منظمة') {
+            norm.classList.add('hidden');
+            if (!isOrgAuthenticated) { auth.classList.remove('hidden'); org.classList.add('hidden'); }
+            else { auth.classList.add('hidden'); org.classList.remove('hidden'); }
+        } else {
+            norm.classList.remove('hidden');
+            auth.classList.add('hidden');
+            org.classList.add('hidden');
+        }
+    }
+
+    function checkOrgAuth() {
+        const u = document.getElementById('orgUser').value;
+        const p = document.getElementById('orgPass').value;
+        if (u === 'admin' && p === '123') { isOrgAuthenticated = true; handleLevelChange(); }
+        else alert("خطأ ❌");
+    }
+
+    // ==============================
+    // Categories from Firebase
+    // ==============================
+    function populateCategoryDropdown() {
+        const m = document.getElementById('mainCategory');
+        m.innerHTML = '<option value="">-- اختر التخصص --</option>';
+        Object.keys(baseData).forEach(k => m.add(new Option(baseData[k].label, k)));
+    }
+
+    function updateSubCategories() {
+        const k = document.getElementById('mainCategory').value;
+        const s = document.getElementById('subCategory');
+        s.innerHTML = '<option value="">-- اختر القصور الملحوظ --</option>';
+        if (k && baseData[k] && baseData[k].items) {
+            baseData[k].items.forEach(i => s.add(new Option(i.issue, i.course)));
+        }
+        updateCourseDisplay();
+    }
+
+    function updateCourseDisplay() {
+        const c = document.getElementById('subCategory').value;
+        const b = document.getElementById('courseBox');
+        if (c) { b.classList.remove('hidden'); document.getElementById('suggestedCourse').innerText = "البرنامج: " + c; }
+        else b.classList.add('hidden');
+    }
+
+    // ==============================
+    // Save Entry
+    // ==============================
+    function addEntryToCloud() {
+        const id = document.getElementById('staffSelect').value;
+        const level = document.querySelector('input[name="tnaLevel"]:checked').value;
+        if (!id) return alert("اختر الموظف");
+        let fCat, fCourse, fIssue;
+        if (level === 'منظمة') {
+            if (!isOrgAuthenticated) return alert("سجل دخول");
+            fCat = "إدارة عليا";
+            fCourse = document.getElementById('orgCourseSelect').value;
+            fIssue = "احتياج منظمة";
+        } else {
+            const mSel = document.getElementById('mainCategory');
+            fCat = mSel.value ? baseData[mSel.value].label : "";
+            const sSel = document.getElementById('subCategory');
+            fIssue = sSel.value ? sSel.options[sSel.selectedIndex].text : "";
+            fCourse = sSel.value;
+        }
+        if (!fCourse || !fCat) return alert("أكمل البيانات");
+        const st = staffData.find(x => x.id === id);
+        db.ref('training_needs').push({
+            id: st.id, name: st.name, region: st.region,
+            level, cat: fCat, issue: fIssue, course: fCourse,
+            timestamp: Date.now()
+        }).then(() => { alert("تم الحفظ ✅"); resetForm(); });
+    }
+
+    function resetForm() {
+        document.getElementById('courseBox').classList.add('hidden');
+        isOrgAuthenticated = false;
+        handleLevelChange();
+    }
+
+    // ==============================
+    // Staff
+    // ==============================
+    function populateStaff(f = null) {
+        const s = document.getElementById('staffSelect');
+        s.innerHTML = "";
+        (f || staffData).forEach(p => s.add(new Option(`${p.name} (${p.region})`, p.id)));
+    }
+
+    function updateRegionFilter() {
+        const r = document.getElementById('regionFilter');
+        const regions = [...new Set(staffData.map(x => x.region))];
+        r.innerHTML = '<option value="">-- المناطق --</option>';
+        regions.forEach(x => r.add(new Option(x, x)));
+    }
+
+    function filterStaff() {
+        const reg = document.getElementById('regionFilter').value;
+        const sea = document.getElementById('staffSearch').value;
+        const filtered = staffData.filter(x => (reg === "" || x.region === reg) && (x.name.includes(sea) || x.id.includes(sea)));
+        populateStaff(filtered);
+    }
+
+    // ==============================
+    // Reports
+    // ==============================
+    function renderAnalyticsTable() {
+        const b = document.getElementById('analyticsTableBody');
+        b.innerHTML = "";
+        const stats = {};
+        Object.values(allNeeds).forEach(e => { if (!stats[e.course]) stats[e.course] = []; stats[e.course].push(e); });
+        Object.keys(stats).sort((a, b) => stats[b].length - stats[a].length).forEach(c => {
+            b.innerHTML += `<tr class="border-b"><td class="p-3 font-bold text-blue-900 print:text-black">${c}</td><td class="text-center font-bold text-lg text-emerald-600 print:text-black">${stats[c].length}</td><td class="text-center no-print"><button onclick="showTrainees('${c}')" class="bg-blue-600 text-white px-4 py-1 rounded-full text-xs">عرض الأسماء</button></td></tr>`;
+        });
+    }
+
+    function showTrainees(c) {
+        const list = Object.values(allNeeds).filter(e => e.course === c);
+        document.getElementById('modalTitle').innerText = "بيان المرشحين";
+        document.getElementById('printModalTitle').innerText = c;
+        const b = document.getElementById('modalTableBody');
+        b.innerHTML = "";
+        list.forEach((t, i) => { b.innerHTML += `<tr class="border-b"><td class="p-2 border text-center">${i + 1}</td><td class="p-2 border font-bold">${t.name}</td><td class="p-2 border text-center">${t.region}</td><td class="p-2 border text-center">${t.level}</td></tr>`; });
+        document.getElementById('traineeModal').classList.remove('hidden');
+    }
+
+    function closeModal() { document.getElementById('traineeModal').classList.add('hidden'); }
+    function deleteEntry(k) { if (confirm("حذف؟")) db.ref('training_needs/' + k).remove(); }
+    function runFilter() {
+        const v = document.getElementById('searchName').value.toLowerCase();
+        document.querySelectorAll('#reportTableBody tr').forEach(r => { r.style.display = r.innerText.toLowerCase().includes(v) ? '' : 'none'; });
+    }
+    
+    function exportToExcel(tid, fileName = "تصدير") {
+        let tableHTML = document.getElementById(tid).outerHTML;
+        let html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body dir="rtl">' + tableHTML + '</body></html>';
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", fileName + ".xls");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // طباعة بيان المرشحين - تضمن إزالة أي class طباعة قديم
+    function printModal() {
+        document.body.classList.remove('printing-analytics'); // مسح أي class قديم
+        window.print();
+    }
+
+    function printAnalytics() {
+        // تحديث تاريخ التقرير
+        document.getElementById('printDate').innerText = "تاريخ التقرير: " + new Date().toLocaleDateString('ar-EG');
+        // إضافة class للـ body
+        document.body.classList.add('printing-analytics');
+        window.print();
+        // إزالة الـ class - afterprint + fallback timeout للأمان
+        const cleanup = () => document.body.classList.remove('printing-analytics');
+        window.addEventListener('afterprint', function handler() {
+            cleanup();
+            window.removeEventListener('afterprint', handler);
+        });
+        // fallback: لو afterprint ما اشتغلش (بعض المتصفحات)، امسح بعد 3 ثواني
+        setTimeout(cleanup, 3000);
+    }
+
+    // ==============================
+    // Feedback Logic (Trainee Form)
+    // ==============================
+    let selectedTraineeForFeedback = null;
+    let currentFeedbackRole = "المتدرب";
+
+    function toggleBox(id, show) {
+        const el = document.getElementById(id);
+        if(!el) return;
+        if(show) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    }
+
+    function openTraineeFeedbackModal(role) {
+        currentFeedbackRole = role || "المتدرب";
+        document.getElementById('feedbackModalTitle').innerText = `📝 نموذج تقييم البرنامج التدريبي (يُملى بواسطة ${currentFeedbackRole})`;
+        
+        if (currentFeedbackRole === "المتدرب") {
+            document.getElementById('traineeQuestionsForm').classList.remove('hidden');
+            document.getElementById('managerQuestionsForm').classList.add('hidden');
+        } else {
+            document.getElementById('traineeQuestionsForm').classList.add('hidden');
+            document.getElementById('managerQuestionsForm').classList.remove('hidden');
+        }
+
+        document.getElementById('traineeFeedbackModal').classList.remove('hidden');
+        document.getElementById('fbTraineeSearch').value = '';
+        document.getElementById('fbTraineeRegionDisplay').classList.add('hidden');
+        document.getElementById('fbCourseDetailsDisplay').classList.add('hidden');
+        document.getElementById('fbCourseSelect').value = '';
+        selectedTraineeForFeedback = null;
+        
+        // مسح جميع الخيارات والإجابات السابقة
+        document.querySelectorAll('#traineeQuestionsForm input[type="radio"], #traineeQuestionsForm input[type="checkbox"], #managerQuestionsForm input[type="radio"], #managerQuestionsForm input[type="checkbox"]').forEach(r => r.checked = false);
+        document.querySelectorAll('#traineeQuestionsForm textarea, #managerQuestionsForm textarea, #managerQuestionsForm input[type="number"], #managerQuestionsForm input[type="text"]').forEach(r => r.value = '');
+        ['q4_box', 'q10_box', 'q11_box', 'mq1_box', 'mq5_box'].forEach(id => toggleBox(id, false));
+    }
+
+    function closeTraineeFeedbackModal() {
+        document.getElementById('traineeFeedbackModal').classList.add('hidden');
+    }
+
+    function searchTraineeForFeedback() {
+        const val = document.getElementById('fbTraineeSearch').value.trim().toLowerCase();
+        const drop = document.getElementById('fbTraineeDropdown');
+        drop.innerHTML = '';
+        if(!val) { drop.classList.add('hidden'); return; }
+        
+        const courseKey = document.getElementById('fbCourseSelect').value;
+        let allowedTrainees = [];
+
+        if (courseKey && allFeedbackCourses[courseKey]) {
+            // بحث بداخل المتدربين المسجلين في هذا البرنامج فقط
+            allowedTrainees = allFeedbackCourses[courseKey].trainees || [];
+        } else {
+            // بحث بداخل جميع المتدربين المسجلين في أي برنامج تقييم
+            Object.values(allFeedbackCourses).forEach(course => {
+                if (course.trainees) {
+                    course.trainees.forEach(t => {
+                        if (!allowedTrainees.find(x => x.id === t.id)) {
+                            allowedTrainees.push(t);
+                        }
+                    });
+                }
+            });
+        }
+
+        let matches = allowedTrainees.filter(n => n.name.toLowerCase().includes(val) || n.id.includes(val));
+
+        if(matches.length === 0) { 
+            drop.innerHTML = '<div class="p-2 text-xs text-slate-500 text-center font-bold">لا يوجد متدرب بهذا الاسم مسجل في البرنامج/البرامج المتاحة.</div>';
+            drop.classList.remove('hidden'); 
+            return; 
+        }
+        
+        matches.forEach(m => {
+            let div = document.createElement('div');
+            div.className = "p-2 hover:bg-blue-50 cursor-pointer border-b text-sm font-bold text-slate-700 flex justify-between";
+            div.innerHTML = `<span>${m.name}</span> <span class="text-xs text-emerald-600 bg-emerald-50 px-2 rounded">${m.region}</span>`;
+            div.onclick = () => {
+                document.getElementById('fbTraineeSearch').value = m.name;
+                selectedTraineeForFeedback = m;
+                document.getElementById('fbTraineeRegionValue').innerText = m.region;
+                document.getElementById('fbTraineeRegionDisplay').classList.remove('hidden');
+                drop.classList.add('hidden');
+            };
+            drop.appendChild(div);
+        });
+        drop.classList.remove('hidden');
+    }
+
+    function updateFeedbackCourseDropdown() {
+        const sel = document.getElementById('fbCourseSelect');
+        const filterSel = document.getElementById('filterReportCourse');
+
+        if(sel) {
+            const currentVal = sel.value;
+            sel.innerHTML = '<option value="">-- اختر البرنامج --</option>';
+            Object.keys(allFeedbackCourses).forEach(k => {
+                sel.innerHTML += `<option value="${k}">${allFeedbackCourses[k].name}</option>`;
+            });
+            if(currentVal && allFeedbackCourses[currentVal]) sel.value = currentVal;
+        }
+
+        if(filterSel) {
+            const currentFilterVal = filterSel.value;
+            filterSel.innerHTML = '<option value="">-- كل البرامج --</option>';
+            
+            // استخراج الأسماء بدون تكرار
+            let uniqueCourses = [];
+            Object.keys(allFeedbackCourses).forEach(k => {
+                if(!uniqueCourses.includes(allFeedbackCourses[k].name)) {
+                    uniqueCourses.push(allFeedbackCourses[k].name);
+                }
+            });
+
+            uniqueCourses.forEach(name => {
+                filterSel.innerHTML += `<option value="${name}">${name}</option>`;
+            });
+            if(currentFilterVal) filterSel.value = currentFilterVal;
+        }
+    }
+
+    function autoFillCourseDetails() {
+        const k = document.getElementById('fbCourseSelect').value;
+        const disp = document.getElementById('fbCourseDetailsDisplay');
+        
+        // Reset trainee selection to restrict it to new course scope
+        document.getElementById('fbTraineeSearch').value = '';
+        document.getElementById('fbTraineeRegionDisplay').classList.add('hidden');
+        selectedTraineeForFeedback = null;
+
+        if(!k || !allFeedbackCourses[k]) {
+            disp.classList.add('hidden');
+            return;
+        }
+        const c = allFeedbackCourses[k];
+        document.getElementById('fbCourseDateDisplay').innerText = c.date;
+        document.getElementById('fbTrainerDisplay').innerText = c.trainer;
+        disp.classList.remove('hidden');
+    }
+
+    function submitFeedbackReport() {
+        if(!selectedTraineeForFeedback) return alert("الرجاء اختيار المتدرب");
+        const courseKey = document.getElementById('fbCourseSelect').value;
+        if(!courseKey) return alert("الرجاء اختيار البرنامج التدريبي");
+
+        const courseInfo = allFeedbackCourses[courseKey];
+        const report = {
+            reportType: currentFeedbackRole,
+            traineeName: selectedTraineeForFeedback.name,
+            traineeRegion: selectedTraineeForFeedback.region,
+            courseName: courseInfo.name,
+            courseDate: courseInfo.date,
+            trainerName: courseInfo.trainer,
+            timestamp: new Date().toISOString(),
+            answers: {}
+        };
+
+        if (currentFeedbackRole === "المتدرب") {
+            const q1 = document.querySelector('input[name="fbT_Q1"]:checked')?.value || "";
+            const q2 = document.querySelector('input[name="fbT_Q2"]:checked')?.value || "";
+            const q3 = document.querySelector('input[name="fbT_Q3"]:checked')?.value || "";
+            
+            if(!q1 || !q2 || !q3) return alert("يرجى الإجابة على الأسئلة الإجبارية (أول 3 أسئلة على الأقل).");
+
+            report.answers = {
+                q1: q1, q2: q2, q3: q3,
+                q4: document.querySelector('input[name="fbT_Q4"]:checked')?.value || "",
+                q4_det: document.getElementById('fbT_Q4_Details').value.trim(),
+                q5: document.getElementById('fbT_Q5').value.trim(),
+                q6: document.getElementById('fbT_Q6').value.trim(),
+                q7: Array.from(document.querySelectorAll('input[name="fbT_Q7"]:checked')).map(e => e.value).join("، "),
+                q7_sol: document.getElementById('fbT_Q7_Solutions').value.trim(),
+                q8: document.querySelector('input[name="fbT_Q8"]:checked')?.value || "",
+                q9: document.getElementById('fbT_Q9').value.trim(),
+                q10: document.querySelector('input[name="fbT_Q10"]:checked')?.value || "",
+                q10_p1: document.getElementById('fbT_Q10_P1').value.trim(),
+                q10_p2: document.getElementById('fbT_Q10_P2').value.trim(),
+                q11: document.querySelector('input[name="fbT_Q11"]:checked')?.value || "",
+                q11_det: document.getElementById('fbT_Q11_Details').value.trim()
+            };
+        } else if (currentFeedbackRole === "الرئيس المباشر") {
+            const mQ1A = document.querySelector('input[name="fbM_Q1A"]:checked')?.value || "";
+            const mQ1B = document.querySelector('input[name="fbM_Q1B"]:checked')?.value || "";
+            const mQ1_Reason = document.getElementById('fbM_Q1_Reason').value.trim();
+            const mQ2_Num = document.getElementById('fbM_Q2_Num').value.trim();
+            const mQ2_Det = document.getElementById('fbM_Q2_Details').value.trim();
+            const mQ3_1 = document.querySelector('input[name="fbM_Q3_1"]:checked')?.value || "";
+            const mQ3_2 = document.querySelector('input[name="fbM_Q3_2"]:checked')?.value || "";
+            const mQ3_3 = document.querySelector('input[name="fbM_Q3_3"]:checked')?.value || "";
+            const mQ3_4 = document.querySelector('input[name="fbM_Q3_4"]:checked')?.value || "";
+            const mQ3_5 = document.querySelector('input[name="fbM_Q3_5"]:checked')?.value || "";
+            const mQ4A = document.querySelector('input[name="fbM_Q4A"]:checked')?.value || "";
+            const mQ4B = document.querySelector('input[name="fbM_Q4B"]:checked')?.value || "";
+            const mQ5A = document.querySelector('input[name="fbM_Q5A"]:checked')?.value || "";
+            const mQ5_P1 = document.getElementById('fbM_Q5_P1').value.trim();
+            const mQ5_P2 = document.getElementById('fbM_Q5_P2').value.trim();
+            const mQ5_Reasons = Array.from(document.querySelectorAll('input[name="fbM_Q5_Reasons"]:checked')).map(e => e.value).join("، ");
+            const mQ5_ReasonsOther = document.getElementById('fbM_Q5_ReasonsOther').value.trim();
+            const mQ5B = document.getElementById('fbM_Q5_B').value.trim();
+            const mQ5C1 = document.getElementById('fbM_Q5_C1').value.trim();
+            const mQ5C2 = document.getElementById('fbM_Q5_C2').value.trim();
+
+            if(!mQ1A || !mQ3_1 || !mQ4A) return alert("يرجى الإجابة على الأسئلة الرئيسية قبل الإرسال.");
+
+            report.answers = {
+                mQ1A, mQ1B, mQ1_Reason, mQ2_Num, mQ2_Det, 
+                mQ3: [mQ3_1, mQ3_2, mQ3_3, mQ3_4, mQ3_5],
+                mQ4A, mQ4B, mQ5A, mQ5_P1, mQ5_P2, mQ5_Reasons, mQ5_ReasonsOther, mQ5B, mQ5C1, mQ5C2
+            };
+        } else {
+            report.answers = { info: "نموذج غير معروف." };
+        }
+
+        db.ref('feedback_reports').push(report);
+        alert("تم إرسال التقرير بنجاح!");
+        closeTraineeFeedbackModal();
+    }
+
+    function deleteFeedbackReport(k) {
+        if(!confirm('هل أنت متأكد من حذف هذا التقرير؟')) return;
+        db.ref('feedback_reports/' + k).remove();
+    }
+
+    function renderFeedbackReports() {
+        const lst = document.getElementById('feedbackReportsList');
+        if(!lst) return;
+        lst.innerHTML = '';
+        
+        const nameFilter = (document.getElementById('filterReportName')?.value || '').toLowerCase();
+        const courseFilter = document.getElementById('filterReportCourse')?.value || '';
+
+        const keys = Object.keys(allFeedbackReports);
+        let hasMatches = false;
+
+        keys.forEach(k => {
+            const r = allFeedbackReports[k];
+            const matchName = r.traineeName.toLowerCase().includes(nameFilter);
+            const matchCourse = courseFilter === "" || r.courseName === courseFilter;
+
+            if(matchName && matchCourse) {
+                hasMatches = true;
+                const typeText = r.reportType ? r.reportType : "المتدرب";
+                lst.innerHTML += `
+                    <div class="bg-slate-50 border rounded-xl p-4 flex flex-col gap-2 shadow-sm">
+                        <div class="flex justify-between items-start cursor-pointer hover:bg-blue-50 transition" onclick="openReportDetails('${k}')">
+                            <div>
+                                <p class="font-bold text-blue-900">${r.traineeName} <span class="text-emerald-600 text-xs border border-emerald-200 bg-emerald-100 rounded px-1">(بواسطة ${typeText})</span></p>
+                                <p class="text-xs text-slate-500 mt-1">${r.courseName}</p>
+                            </div>
+                            <div class="text-xl text-emerald-500">📄</div>
+                        </div>
+                        <div class="flex justify-end pt-2 border-t mt-2">
+                            <button onclick="deleteFeedbackReport('${k}')" class="text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1 rounded text-xs font-bold transition border border-red-100">🗑️ حذف</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        if(!hasMatches) {
+            lst.innerHTML = '<p class="text-slate-400 font-bold">لا توجد تقارير مطابقة.</p>';
+        }
+    }
+
+    function openReportDetails(k) {
+        const r = allFeedbackReports[k];
+        if(!r) return;
+        
+        document.getElementById('repDetTrainee').innerText = r.traineeName;
+        document.getElementById('repDetRegion').innerText = r.traineeRegion;
+        document.getElementById('repDetCourse').innerText = r.courseName;
+        document.getElementById('repDetDate').innerText = r.courseDate;
+        document.getElementById('repDetTrainer').innerText = r.trainerName;
+        
+        document.getElementById('repDetTitle').innerText = `تقرير تقييم البرنامج التدريبي (بواسطة ${r.reportType || "المتدرب"})`;
+
+        const ansContainer = document.getElementById('repDetAnswersList');
+        ansContainer.innerHTML = '';
+        
+        if (r.reportType === "المتدرب" && r.answers && !r.answers.info && r.answers.q1) {
+            ansContainer.innerHTML = `
+                <div class="pb-3 border-b border-slate-200"><span class="font-bold text-slate-800 block mb-1">1. تم الترشيح بناءً علي:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block">${r.answers.q1}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">2. تم الترشيح بهدف:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block">${r.answers.q2}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">3. علاقة البرنامج بالوظيفة الحالية:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block">${r.answers.q3}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">4. اكتساب مهارات جديدة:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block mb-2">${r.answers.q4 || "لم يحدد"}</span>${r.answers.q4_det ? `<br><span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q4_det}</span>` : ''}</div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-2">5. معارف جديدة:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q5 || "لا يوجد تعليق"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-2">6. تطبيق المهارات في العمل:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q6 || "لا يوجد تعليق"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">7. معوقات التطبيق:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block mb-3">${r.answers.q7 || "لم يحدد"}</span><br><span class="font-bold text-slate-700 text-sm block mb-1">الحلول المقترحة:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q7_sol || "لا يوجد تعليق"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">8. استخدام المعلومات لحل مشاكل العمل:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block">${r.answers.q8 || "لم يحدد"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-2">9. برامج تضاف أو يتم التركيز عليها:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q9 || "لا يوجد تعليق"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">10. مقترحات لتحسين العمل:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block mb-3">${r.answers.q10 || "لم يحدد"}</span>${r.answers.q10_p1 ? `<br><span class="font-bold text-slate-700 text-sm block mb-1">المقترحات:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm mb-3">${r.answers.q10_p1}</span>` : ''}${r.answers.q10_p2 ? `<span class="font-bold text-slate-700 text-sm block mb-1">ما يُطبق منها:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q10_p2}</span>` : ''}</div>
+                <div class="mt-3"><span class="font-bold text-slate-800 block mb-1">11. ترشيح زملاء:</span> <span class="text-blue-700 font-bold bg-blue-50 border border-blue-100 px-3 py-1 rounded inline-block mb-3">${r.answers.q11 || "لم يحدد"}</span>${r.answers.q11_det ? `<br><span class="font-bold text-slate-700 text-sm block mb-1">الأسماء والبرامج المُرشحة:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${r.answers.q11_det}</span>` : ''}</div>
+            `;
+        } else if (r.reportType === "الرئيس المباشر" && r.answers && r.answers.mQ1A) {
+            const ans = r.answers;
+            ansContainer.innerHTML = `
+                <div class="pb-3 border-b border-slate-200"><span class="font-bold text-slate-800 block mb-1">1. الهدف من الترشيح للبرنامج:</span> <span class="text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-3 py-1 rounded inline-block mb-2">${ans.mQ1A}</span><br><span class="font-bold text-slate-700 text-sm block mb-1">هل تم تحقيق الهدف؟</span> <span class="text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-3 py-1 rounded inline-block">${ans.mQ1B || "لم يحدد"}</span>${(ans.mQ1B === 'لا' && ans.mQ1_Reason) ? `<br><span class="text-slate-700 text-sm block mt-2 bg-white border p-2 rounded">السبب: ${ans.mQ1_Reason}</span>` : ''}</div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-1">2. مؤشرات الأداء:</span> <span class="font-bold text-slate-700 text-sm block mb-1">عدد الحوادث/المشكلات:</span> <span class="text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-3 py-1 rounded inline-block mb-2">${ans.mQ2_Num || "0"}</span><br><span class="font-bold text-slate-700 text-sm block mb-1">تفاصيلها:</span> <span class="text-slate-700 block bg-white border p-3 rounded shadow-sm">${ans.mQ2_Det || "لا يوجد"}</span></div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-2">3. أداء الموظف:</span>
+                    <ul class="list-disc list-inside text-sm space-y-2 bg-white border p-3 rounded shadow-sm text-slate-700">
+                        <li>المهارات الفنية: <strong class="text-emerald-700 bg-emerald-50 px-2 rounded">${ans.mQ3[0] || "لم يقيم"}</strong></li>
+                        <li>الأداء المستمر: <strong class="text-emerald-700 bg-emerald-50 px-2 rounded">${ans.mQ3[1] || "لم يقيم"}</strong></li>
+                        <li>الاستعداد لتنفيذ مهام جديدة: <strong class="text-emerald-700 bg-emerald-50 px-2 rounded">${ans.mQ3[2] || "لم يقيم"}</strong></li>
+                        <li>العمل الجماعي (كعضو فريق): <strong class="text-emerald-700 bg-emerald-50 px-2 rounded">${ans.mQ3[3] || "لم يقيم"}</strong></li>
+                        <li>الانضباط والسلوك: <strong class="text-emerald-700 bg-emerald-50 px-2 rounded">${ans.mQ3[4] || "لم يقيم"}</strong></li>
+                    </ul>
+                </div>
+                <div class="pb-3 border-b border-slate-200 mt-3"><span class="font-bold text-slate-800 block mb-2">4. التقييم الكلي للأداء:</span>
+                    <div class="flex gap-4">
+                        <div class="bg-white border p-3 rounded shadow-sm flex-1"><span class="text-sm font-bold text-slate-600 block mb-1">قبل التدريب:</span> <span class="text-emerald-700 font-bold bg-emerald-50 px-2 py-1 rounded">${ans.mQ4A || "لم يحدد"}</span></div>
+                        <div class="bg-white border p-3 rounded shadow-sm flex-1"><span class="text-sm font-bold text-slate-600 block mb-1">بعد التدريب:</span> <span class="text-emerald-700 font-bold bg-emerald-50 px-2 py-1 rounded">${ans.mQ4B || "لم يحدد"}</span></div>
+                    </div>
+                </div>
+                <div class="mt-3"><span class="font-bold text-slate-800 block mb-2">5. المقترحات لتطوير العمل والموظف:</span>
+                    <div class="space-y-2">
+                        <div class="bg-white border p-3 rounded shadow-sm">
+                            <span class="text-sm font-bold text-slate-700 block mb-2">مقترحات المتدرب:</span>
+                            <span class="text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-3 py-1 rounded inline-block mb-2">هل قدم مقترحات؟ ${ans.mQ5A || "لم يحدد"}</span>
+                            ${ans.mQ5A === 'نعم' ? `<br><span class="text-sm font-bold text-slate-600 block">المقترحات:</span> <p class="text-sm text-slate-700 mb-2 border-b pb-1">${ans.mQ5_P1 || "-"}</p><span class="text-sm font-bold text-slate-600 block">ما تم تنفيذه:</span> <p class="text-sm text-slate-700 mb-2 border-b pb-1">${ans.mQ5_P2 || "-"}</p><span class="text-sm font-bold text-slate-600 block">لماذا لم تنفذ الباقي؟</span> <p class="text-sm text-slate-700">${ans.mQ5_Reasons}${ans.mQ5_ReasonsOther ? ` (${ans.mQ5_ReasonsOther})` : ''}</p>` : ''}
+                        </div>
+                        <div class="bg-white border p-3 rounded shadow-sm"><span class="text-sm font-bold text-slate-700 block mb-1">المقترحات لتحسين التدريب:</span> <span class="text-sm text-slate-700">${ans.mQ5B || "لا يوجد"}</span></div>
+                        <div class="bg-white border p-3 rounded shadow-sm"><span class="text-sm font-bold text-slate-700 block mb-2">مقترحات تطوير الموظف:</span> <span class="text-sm text-slate-700 block mb-1 font-bold">- فنياً: <span class="font-normal">${ans.mQ5C1 || "لا يوجد"}</span></span><span class="text-sm text-slate-700 block font-bold">- إدارياً وذاتياً: <span class="font-normal">${ans.mQ5C2 || "لا يوجد"}</span></span></div>
+                    </div>
+                </div>
+            `;
+        } else if (r.answers && r.answers.info) {
+            ansContainer.innerHTML = `<p class="text-center text-slate-500 py-8 font-bold bg-white border rounded-xl">(${r.answers.info})</p>`;
+        } else {
+            ansContainer.innerHTML = `<p class="text-center text-slate-500 py-8 font-bold bg-white border rounded-xl">بيانات نموذج التقييم القديم أو غير مكتملة.</p>`;
+        }
+
+        document.getElementById('reportDetailsModal').classList.remove('hidden');
+    }
+
+    function closeReportDetailsModal() {
+        document.getElementById('reportDetailsModal').classList.add('hidden');
+    }
+
+    function printReportDetails() {
+        document.body.classList.add('printing-report');
+        window.print();
+        const cleanup = () => document.body.classList.remove('printing-report');
+        window.addEventListener('afterprint', function handler() {
+            cleanup();
+            window.removeEventListener('afterprint', handler);
+        });
+        setTimeout(cleanup, 3000);
+    }
+
+    // ==============================
+    // Admin - Feedback Courses Management
+    // ==============================
+    let currentFbSelectedStaff = [];
+
+    function filterFbStaff() {
+        const q = document.getElementById('fbSearchStaff').value.trim().toLowerCase();
+        const d = document.getElementById('fbStaffDropdown');
+        if(!q) { d.classList.add('hidden'); return; }
+        
+        const matches = staffData.filter(s => s.name.toLowerCase().includes(q) || s.id.includes(q));
+        if(matches.length === 0) {
+            d.innerHTML = "<div class='p-2 text-xs text-slate-500 text-center'>لا توجد نتائج</div>";
+        } else {
+            let htmlBuffer = "";
+            matches.forEach(s => {
+                htmlBuffer += `<div class="p-2 text-sm hover:bg-slate-100 cursor-pointer border-b text-slate-700 flex justify-between" onclick="addStaffToFbCourse('${s.id}', '${s.name.replace(/'/g, "\\'")}', '${s.region.replace(/'/g, "\\'")}')">
+                    <span class="font-bold">${s.name}</span> <span class="text-xs text-emerald-600 bg-emerald-50 px-2 rounded">${s.region}</span>
+                </div>`;
+            });
+            d.innerHTML = htmlBuffer;
+        }
+        d.classList.remove('hidden');
+    }
+
+    function addStaffToFbCourse(id, name, region) {
+        if(!currentFbSelectedStaff.find(s => s.id === id)) {
+            currentFbSelectedStaff.push({id, name, region});
+            renderFbSelectedStaff();
+        }
+        document.getElementById('fbSearchStaff').value = "";
+        document.getElementById('fbStaffDropdown').classList.add('hidden');
+    }
+
+    function removeStaffFromFbCourse(id) {
+        currentFbSelectedStaff = currentFbSelectedStaff.filter(s => s.id !== id);
+        renderFbSelectedStaff();
+    }
+
+    function renderFbSelectedStaff() {
+        const c = document.getElementById('fbSelectedStaffContainer');
+        c.innerHTML = "";
+        currentFbSelectedStaff.forEach(s => {
+            c.innerHTML += `<div class="bg-blue-100 border border-blue-200 text-blue-800 px-3 py-1 rounded-full text-xs flex items-center gap-2 shadow-sm">
+                <span class="font-bold">${s.name}</span>
+                <span class="text-slate-500 text-[10px]">(${s.region})</span>
+                <button onclick="removeStaffFromFbCourse('${s.id}')" class="text-red-500 hover:text-red-700 font-bold ml-1 text-base leading-none">&times;</button>
+            </div>`;
+        });
+    }
+
+    function addFeedbackCourse() {
+        const c = document.getElementById('fbCourseName').value.trim();
+        const dFrom = document.getElementById('fbCourseDateFrom').value;
+        const dTo = document.getElementById('fbCourseDateTo').value;
+        const t = document.getElementById('fbTrainerName').value.trim();
+        if(!c || !dFrom || !dTo || !t) return alert("الرجاء إدخال جميع البيانات");
+        
+        const dateStr = `من ${dFrom} إلى ${dTo}`;
+        db.ref('feedback_courses').push({ 
+            name: c, 
+            date: dateStr, 
+            trainer: t, 
+            dateFrom: dFrom, 
+            dateTo: dTo,
+            trainees: currentFbSelectedStaff 
+        });
+        
+        document.getElementById('fbCourseName').value = '';
+        
+        const fFrom = document.getElementById('fbCourseDateFrom');
+        fFrom.value = ''; fFrom.type = 'text';
+        
+        const fTo = document.getElementById('fbCourseDateTo');
+        fTo.value = ''; fTo.type = 'text';
+        
+        document.getElementById('fbTrainerName').value = '';
+        
+        currentFbSelectedStaff = [];
+        renderFbSelectedStaff();
+    }
+
+    function renderFeedbackCourses() {
+        const lst = document.getElementById('adminFeedbackCourseList');
+        if(!lst) return;
+        lst.innerHTML = '';
+        Object.keys(allFeedbackCourses).forEach(k => {
+            const v = allFeedbackCourses[k];
+            const tCount = v.trainees ? v.trainees.length : 0;
+            lst.innerHTML += `
+                <div class="bg-white border p-3 rounded-lg flex justify-between items-center text-sm shadow-sm">
+                    <div>
+                        <span class="font-bold text-blue-900">${v.name}</span> 
+                        <span class="text-xs text-slate-500 block mt-1">(${v.date}) - المدرب: ${v.trainer}</span>
+                        <span class="text-xs font-bold text-emerald-600 mt-1 block">👥 ${tCount} متدرب مسجل</span>
+                    </div>
+                    <button onclick="db.ref('feedback_courses/${k}').remove()" class="text-red-500 font-bold bg-red-50 hover:bg-red-100 px-3 py-1 rounded transition border border-red-100">حذف</button>
+                </div>`;
+        });
+    }
+
+    // ==============================
+    // ADMIN - Login
+    // ==============================
+    const ADMIN_PASSWORD = "Alaa26";
+
+    function openAdminLogin() {
+        document.getElementById('adminPasswordInput').value = '';
+        document.getElementById('adminLoginError').classList.add('hidden');
+        document.getElementById('adminLoginModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('adminPasswordInput').focus(), 100);
+    }
+
+    function closeAdminLogin() {
+        document.getElementById('adminLoginModal').classList.add('hidden');
+    }
+
+    function checkAdminPassword() {
+        const pass = document.getElementById('adminPasswordInput').value;
+        if (pass === ADMIN_PASSWORD) {
+            closeAdminLogin();
+            isAdminLoggedIn = true;
+            activateAdminFeatures();
+            showAdminToast();
+            // Show the manage button and hide gear login hint
+            document.getElementById('adminManageBtn').style.display = 'flex';
+            document.getElementById('adminGearBtn').style.display = 'none';
+        } else {
+            document.getElementById('adminLoginError').classList.remove('hidden');
+            document.getElementById('adminPasswordInput').value = '';
+            document.getElementById('adminPasswordInput').focus();
+        }
+    }
+
+    function activateAdminFeatures() {
+        // Show analytics tab
+        const analyticsTab = document.getElementById('tabAnalytics');
+        analyticsTab.style.display = '';
+        analyticsTab.classList.remove('hidden');
+
+        // Show feedback reports tab
+        const feedbackReportsTab = document.getElementById('tabFeedbackReports');
+        feedbackReportsTab.style.display = '';
+        feedbackReportsTab.classList.remove('hidden');
+
+        // Show admin-only columns (header + data cells)
+        document.querySelectorAll('.admin-only-col').forEach(el => {
+            el.style.display = '';
+        });
+
+        // Re-render report table with delete buttons
+        renderReportTable();
+    }
+
+    function showAdminToast() {
+        const toast = document.getElementById('adminToast');
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 4000);
+    }
+
+    // ==============================
+    // ADMIN - Panel
+    // ==============================
+    function openAdminPanel() {
+        document.getElementById('adminPanel').classList.remove('hidden');
+        switchAdminTab('specialties');
+    }
+
+    function closeAdminPanel() {
+        document.getElementById('adminPanel').classList.add('hidden');
+        selectedAdminSpecKey = null;
+        selectedAdminSpecLabel = "";
+    }
+
+    function switchAdminTab(tab) {
+        const isSpec = tab === 'specialties';
+        const isStrat = tab === 'strategic';
+        const isFeedback = tab === 'feedbackData';
+
+        document.getElementById('adminViewSpec').classList.toggle('hidden', !isSpec);
+        document.getElementById('adminViewStrat').classList.toggle('hidden', !isStrat);
+        document.getElementById('adminViewFeedbackData').classList.toggle('hidden', !isFeedback);
+
+        const activeClass = 'flex-1 py-3 font-bold text-sm border-b-4 border-blue-700 text-blue-700';
+        const inactiveClass = 'flex-1 py-3 font-bold text-sm text-slate-500 border-b-4 border-transparent';
+
+        document.getElementById('adminTabSpec').className = isSpec ? activeClass : inactiveClass;
+        document.getElementById('adminTabStrat').className = isStrat ? activeClass : inactiveClass;
+        document.getElementById('adminTabFeedbackData').className = isFeedback ? activeClass : inactiveClass;
+    }
+
+    // ==============================
+    // ADMIN - Specialty Management
+    // ==============================
+    function refreshAdminSpecList() {
+        const container = document.getElementById('adminSpecList');
+        if (!container) return;
+        container.innerHTML = '';
+        const keys = Object.keys(baseData);
+        if (keys.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-400 text-xs p-4">لا توجد تخصصات بعد</p>';
+            return;
+        }
+        keys.forEach(k => {
+            const d = baseData[k];
+            const count = d.items ? d.items.length : 0;
+            const div = document.createElement('div');
+            div.className = 'admin-item p-3 cursor-pointer flex justify-between items-center' + (k === selectedAdminSpecKey ? ' bg-blue-50 font-bold text-blue-800' : '');
+            div.innerHTML = `<div><p class="text-sm font-bold">${d.label}</p><p class="text-[10px] text-slate-400">${count} برنامج</p></div><span class="text-slate-400 text-xs">←</span>`;
+            div.onclick = () => selectAdminSpec(k, d.label);
+            container.appendChild(div);
+        });
+    }
+
+    function selectAdminSpec(key, label) {
+        selectedAdminSpecKey = key;
+        selectedAdminSpecLabel = label;
+        refreshAdminSpecList();
+        document.getElementById('adminItemsPanel').classList.remove('hidden');
+        document.getElementById('adminItemsEmpty').classList.add('hidden');
+        document.getElementById('adminItemsTitle').innerText = '📂 ' + label;
+        refreshAdminItemsList();
+    }
+
+    function refreshAdminItemsList() {
+        const container = document.getElementById('adminItemsList');
+        container.innerHTML = '';
+        if (!selectedAdminSpecKey || !baseData[selectedAdminSpecKey]) return;
+        const items = baseData[selectedAdminSpecKey].items || [];
+        if (items.length === 0) {
+            container.innerHTML = '<p class="text-slate-400 text-sm text-center py-4">لا توجد بنود بعد</p>';
+            return;
+        }
+        items.forEach((item, idx) => {
+            const div = document.createElement('div');
+            div.className = 'bg-white border rounded-xl p-3 flex justify-between items-start gap-2 shadow-sm';
+            div.innerHTML = `
+                <div class="flex-1 text-sm">
+                    <p class="font-bold text-slate-700">🔸 ${item.issue}</p>
+                    <p class="text-blue-700 text-xs mt-1">📚 ${item.course}</p>
+                </div>
+                <button onclick="deleteItem(${idx})" class="text-red-400 hover:text-red-600 text-lg leading-none flex-shrink-0">×</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function addSpecialty() {
+        const name = document.getElementById('newSpecName').value.trim();
+        if (!name) return alert("أدخل اسم التخصص");
+        // generate a unique key
+        const key = 'spec_' + Date.now();
+        db.ref('dynamic_categories/specialties/' + key).set({ label: name, items: [] }).then(() => {
+            document.getElementById('newSpecName').value = '';
+        });
+    }
+
+    function deleteSpecialty() {
+        if (!selectedAdminSpecKey) return;
+        if (!confirm(`حذف تخصص "${selectedAdminSpecLabel}" وكل برامجه؟`)) return;
+        db.ref('dynamic_categories/specialties/' + selectedAdminSpecKey).remove().then(() => {
+            selectedAdminSpecKey = null;
+            selectedAdminSpecLabel = "";
+            document.getElementById('adminItemsPanel').classList.add('hidden');
+            document.getElementById('adminItemsEmpty').classList.remove('hidden');
+        });
+    }
+
+    function addItemToSpecialty() {
+        if (!selectedAdminSpecKey) return;
+        const issue = document.getElementById('newItemIssue').value.trim();
+        const course = document.getElementById('newItemCourse').value.trim();
+        if (!issue || !course) return alert("أدخل القصور والبرنامج");
+        const current = baseData[selectedAdminSpecKey] || {};
+        const items = current.items ? [...current.items] : [];
+        items.push({ issue, course });
+        db.ref('dynamic_categories/specialties/' + selectedAdminSpecKey + '/items').set(items).then(() => {
+            document.getElementById('newItemIssue').value = '';
+            document.getElementById('newItemCourse').value = '';
+        });
+    }
+
+    function deleteItem(idx) {
+        if (!selectedAdminSpecKey) return;
+        if (!confirm("حذف هذا البند؟")) return;
+        const items = [...(baseData[selectedAdminSpecKey].items || [])];
+        items.splice(idx, 1);
+        db.ref('dynamic_categories/specialties/' + selectedAdminSpecKey + '/items').set(items);
+    }
+
+    // ==============================
+    // ADMIN - Strategic Courses
+    // ==============================
+    let strategicData = {};
+
+    db.ref('dynamic_categories/strategic_courses').on('value', (snap) => {
+        strategicData = snap.val() || {};
+    });
+
+    function refreshAdminStratList(data) {
+        const container = document.getElementById('adminStratList');
+        if (!container) return;
+        const entries = Object.entries(data || {});
+        if (entries.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-400 text-xs p-4">لا توجد برامج استراتيجية بعد</p>';
+            return;
+        }
+        container.innerHTML = '';
+        entries.forEach(([k, v]) => {
+            const div = document.createElement('div');
+            div.className = 'bg-white border rounded-xl p-3 flex justify-between items-center shadow-sm';
+            div.innerHTML = `
+                <p class="font-bold text-blue-900 text-sm">🏛️ ${v.name}</p>
+                <button onclick="deleteStrategicCourse('${k}')" class="text-red-400 hover:text-red-600 text-lg leading-none">×</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function addStrategicCourse() {
+        const name = document.getElementById('newStratCourse').value.trim();
+        if (!name) return alert("أدخل اسم البرنامج");
+        const key = 'strat_' + Date.now();
+        db.ref('dynamic_categories/strategic_courses/' + key).set({ name }).then(() => {
+            document.getElementById('newStratCourse').value = '';
+        });
+    }
+
+    function deleteStrategicCourse(key) {
+        if (!confirm("حذف هذا البرنامج الاستراتيجي؟")) return;
+        db.ref('dynamic_categories/strategic_courses/' + key).remove();
+    }
+
+    // ==============================
+    // Init
+    // ==============================
+    window.onload = () => {
+        // One-time migration: write hardcoded data to Firebase if node is empty
+        db.ref('dynamic_categories/specialties').once('value', (snap) => {
+            if (!snap.val()) migrateHardcodedData();
+        });
+        db.ref('dynamic_categories/strategic_courses').once('value', (snap) => {
+            if (!snap.val()) migrateStrategicCourses();
+        });
+    };
+
+    function migrateHardcodedData() {
+        const hardcoded = {
+            m_water: { label: "مهندس مياه", items: [{issue: "تشغيل وصيانة المحطات", course: "إدارة تشغيل محطات المياه بنظام الـ SCADA"}, {issue: "هيدروليكا الشبكات", course: "تحليل وتصميم الشبكات ببرنامج WaterGEMS"}, {issue: "جودة المياه", course: "تكنولوجيا ترشيح وتنقية المياه المتقدمة"}, {issue: "فاقد المياه", course: "طرق الكشف عن التسرب والتحكم في الفاقد NRW"}, {issue: "مأمونية المياه", course: "خطط مأمونية تداول مياه الشرب WSP"}, {issue: "تصميم محطات", course: "المواصفات الفنية لتصميم محطات المياه المدمجة"}, {issue: "أداء الفلاتر", course: "تقنيات غسيل المرشحات الرملية والتحكم في العكارة"}]},
+            m_sewer: { label: "مهندس صرف", items: [{issue: "معالجة الحمأة", course: "تكنولوجيا معالجة وتدويير الحمأة"}, {issue: "محطات الرفع", course: "إدارة وتشغيل محطات رفع الصرف الصحي"}, {issue: "شبكات الانحدار", course: "صيانة شبكات انحدار الصرف الصحي"}, {issue: "معالجة بيولوجية", course: "تكنولوجيا المعالجة الثلاثية"}, {issue: "صرف صناعي", course: "قوانين ومعالجة مخلفات الصرف الصناعي"}, {issue: "تصميم شبكات", course: "استخدام SewerGEMS"}, {issue: "جودة المعالجة", course: "التحكم الكيميائي والبيولوجي"}]},
+            m_mech: { label: "مهندس ميكانيكا", items: [{issue: "أداء الطلمبات", course: "عمرة وصيانة الطلمبات"}, {issue: "محركات الديزل", course: "صيانة المولدات الكهربائية"}, {issue: "أنظمة الهيدروليك", course: "دوائر الهيدروليك والنيوماتيك"}, {issue: "صيانة وقائية", course: "تخطيط الصيانة CMMS"}, {issue: "تحليل الاهتزازات", course: "تشخيص أعطال الاهتزازات"}, {issue: "تبريد وتكييف", course: "صيانة أنظمة التبريد والتهوية"}, {issue: "تكنولوجيا اللحام", course: "فنون اللحام واختبارات المعادن"}]},
+            m_planning: { label: "مهندس تخطيط وتطوير", items: [{issue: "إدارة المشاريع", course: "منهجية PMP"}, {issue: "التخطيط الاستراتيجي", course: "بطاقة الأداء المتوازن"}, {issue: "نظم الـ GIS", course: "تطبيقات GIS في إدارة الأصول"}, {issue: "دراسات الجدوى", course: "إعداد دراسات الجدوى"}, {issue: "إدارة الأصول", course: "أساسيات ISO 55001"}, {issue: "مؤشرات الأداء", course: "تطوير KPI's"}, {issue: "إدارة التغيير", course: "منهجيات التطوير المؤسسي"}]},
+            m_elect: { label: "مهندس كهرباء", items: [{issue: "لوحات الـ PLC", course: "برمجة وصيانة PLC"}, {issue: "محولات القوى", course: "صيانة واختبار المحولات"}, {issue: "ترشيد الطاقة", course: "تحسين معامل القدرة"}, {issue: "محركات كهربائية", course: "صيانة المحركات ثلاثية الأوجه"}, {issue: "مغيرات السرعة", course: "تشغيل وصيانة Inverters"}, {issue: "وقاية كهربائية", course: "هندسة الوقاية والاختبارات"}, {issue: "كابلات القوى", course: "اختبارات الكابلات وتحديد الأعطال"}]},
+            m_proj: { label: "مهندس مشروعات", items: [{issue: "عقود فيديك", course: "إدارة العقود FIDIC"}, {issue: "الإشراف الفني", course: "أصول الإشراف الهندسي"}, {issue: "حساب كميات", course: "إعداد المقايسات والمستخلصات"}, {issue: "برامج زمنية", course: "تخطيط المشاريع Primavera"}, {issue: "استلام مشاريع", course: "إجراءات الاستلام الابتدائي والنهائي"}, {issue: "قانون المناقصات", course: "قانون التعاقدات العامة 182"}, {issue: "ضبط الجودة", course: "إدارة الجودة الشاملة"}]},
+            c_sewer: { label: "كيميائي صرف", items: [{issue: "تحاليل معملية", course: "التحاليل الميكروبيولوجية"}, {issue: "جهاز الـ COD", course: "قياس الملوثات العضوية"}, {issue: "معايير البيئة", course: "تطبيق معايير الكود المصري"}, {issue: "معايرة أجهزة", course: "معايرة الأجهزة المعملية"}, {issue: "تداول كيماويات", course: "السلامة في تداول المواد السامة"}, {issue: "تقارير بيئية", course: "سجلات الأثر البيئي"}, {issue: "أيزو 17025", course: "متطلبات جودة المعامل"}]},
+            c_water: { label: "كيميائي مياه", items: [{issue: "منظومة الكلور", course: "إدارة منظومات الكلور"}, {issue: "عكارة وطحالب", course: "الكشف عن الطحالب والملوثات"}, {issue: "تحليل مياه", course: "استخدام Spectrophotometer"}, {issue: "ضبط الجودة", course: "مراقبة جودة مياه الشرب"}, {issue: "مياه جوفية", course: "معالجة الحديد والمنجنيز"}, {issue: "صحة عامة", course: "تأثير الجودة على الصحة العامة"}, {issue: "أيزو المعامل", course: "تطبيق ISO 17025"}]},
+            f_water: { label: "فني تشغيل مياه", items: [{issue: "تشغيل فلاتر", course: "أصول غسيل المرشحات"}, {issue: "طلمبات مياه", course: "تشغيل وصيانة طلمبات المياه"}, {issue: "سحب عينات", course: "الطرق القياسية لسحب العينات"}, {issue: "قراءة عدادات", course: "أجهزة قياس التصرف والضغط"}, {issue: "نظافة خاشات", course: "تطهير وتعقيم الخزانات"}, {issue: "تشغيل يدوي", course: "التعامل مع الأعطال المفاجئة"}, {issue: "سلامة مهنية", course: "مبادئ السلامة في المحطات"}]},
+            f_sewer: { label: "فني تشغيل صرف", items: [{issue: "تسليك شبكات", course: "تشغيل سيارات النافوري"}, {issue: "طلمبات غاطسة", course: "صيانة طلمبات الصرف"}, {issue: "تطهير مطابق", course: "تطهير مطابق الصرف الصحي"}, {issue: "مكافحة غازات", course: "الكشف عن الغازات في الأماكن المغلقة"}, {issue: "بلاورات هواء", course: "تشغيل بلاورات المعالجة"}, {issue: "أعطال شبكات", course: "التعامل مع السدات"}, {issue: "معدات تطهير", course: "الاستخدام الآمن لمعدات التطهير"}]},
+            f_mech: { label: "فني ميكانيكا", items: [{issue: "فك وتركيب", course: "مهارات فك وتركيب الطلمبات"}, {issue: "صيانة محابس", course: "إصلاح وصيانة محابس السكينة"}, {issue: "تشحيم وتزييت", course: "برامج التزييت والتشحيم"}, {issue: "لحام حديد", course: "أساسيات اللحام الكهربائي"}, {issue: "عمرة مواتير", course: "صيانة محركات الديزل الصغيرة"}, {issue: "العدد اليدوية", course: "الاستخدام الآمن للعدد"}, {issue: "خراطة بسيطة", course: "أساسيات أعمال الورش"}]},
+            f_elect: { label: "فني كهرباء", items: [{issue: "لوحات كهرباء", course: "قراءة الرسوم وتوصيل اللوحات"}, {issue: "لف محركات", course: "أساسيات لف المحركات"}, {issue: "توصيل كنترول", course: "دوائر التحكم الكلاسيكي"}, {issue: "إضاءة وقوى", course: "تركيب أنظمة الإنارة"}, {issue: "أجهزة قياس", course: "استخدام الأفوميتر والقياس"}, {issue: "تأريض وقاية", course: "أنظمة التأريض والحماية"}, {issue: "تغيير قواطع", course: "صيانة وتغيير القواطع"}]},
+            s_cust: { label: "اخصائي خدمة عملاء", items: [{issue: "امتصاص غضب", course: "مهارات التعامل مع الجمهور"}, {issue: "حل مشكلات", course: "فنون التفاوض وحل الشكاوى"}, {issue: "تواصل فعال", course: "لغة الجسد وفن الإقناع"}, {issue: "كتابة تقارير", course: "إدارة الرد على الشكاوى"}, {issue: "تسويق خدمات", course: "مبادئ التسويق والترويج"}, {issue: "ذكاء عاطفي", course: "الذكاء العاطفي في الخدمة"}, {issue: "جودة الخدمة", course: "معايير التميز الحكومي"}]},
+            s_hr: { label: "اخصائي موارد بشرية", items: [{issue: "قانون خدمة", course: "تطبيقات قانون الخدمة المدنية"}, {issue: "شئون عاملين", course: "إدارة السجلات والاجازات"}, {issue: "تقييم أداء", course: "أساليب تقييم الأداء"}, {issue: "هياكل تنظيمية", course: "تطوير الهياكل والوصف الوظيفي"}, {issue: "إجراء مقابلات", course: "مهارات إجراء المقابلات"}, {issue: "أرشفة رقمية", course: "نظم الأرشفة الإلكترونية"}, {issue: "بيئة عمل", course: "بناء الولاء المؤسسي"}]},
+            s_it: { label: "اخصائي نظم معلومات", items: [{issue: "أمن معلومات", course: "الأمن السيبراني"}, {issue: "إدارة شبكات", course: "إدارة الشبكات المحلية"}, {issue: "قواعد بيانات", course: "إدارة SQL Server"}, {issue: "صيانة حاسب", course: "الدعم الفني وصيانة الحاسب"}, {issue: "برمجة ويب", course: "أساسيات تطوير التطبيقات"}, {issue: "نظم تشغيل", course: "إدارة سيرفرات MCSA"}, {issue: "تحول رقمي", course: "إستراتيجيات التحول الرقمي"}]},
+            s_train: { label: "اخصائي تدريب", items: [{issue: "تحديد احتياجات", course: "الأساليب العلمية TNA"}, {issue: "حقائب تدريب", course: "إعداد الحقائب التدريبية"}, {issue: "إدارة قاعات", course: "تنظيم الفعاليات والمؤتمرات"}, {issue: "مدرب محترف", course: "إعداد المدربين TOT"}, {issue: "قياس أثر", course: "نماذج قياس العائد ROI"}, {issue: "خطة سنوية", course: "إعداد الخطة السنوية"}, {issue: "منصات تدريب", course: "إدارة منصات LMS"}]},
+            acc_fin: { label: "محاسب مالي", items: [{issue: "معايير محاسبة", course: "تطبيقات المعايير المصرية"}, {issue: "إغلاق مالي", course: "إعداد الميزانيات الختامية"}, {issue: "ضرائب وقيمة", course: "المحاسبة الضريبية"}, {issue: "إكسيل مالي", course: "Excel المتقدم في المحاسبة"}, {issue: "رقابة داخلية", course: "أصول المراجعة والرقابة"}, {issue: "تحليل مالي", course: "قراءة المؤشرات المالية"}, {issue: "دورة مستندية", course: "تطوير الدورات المستندية"}]},
+            acc_com: { label: "محاسب تجاري", items: [{issue: "تحصيل ديون", course: "إدارة منظومة الإيرادات"}, {issue: "فواتير عدادات", course: "محاسبة كبار العملاء"}, {issue: "ديون معدومة", course: "معالجة المتأخرات"}, {issue: "نظم فوترة", course: "تشغيل الفوترة الإلكترونية"}, {issue: "لوائح عملاء", course: "لوائح خدمة العملاء"}, {issue: "نقدية وبنوك", course: "التوجيه المحاسبي للتحصيل"}, {issue: "تقارير إنتاج", course: "إعداد تقارير الإنتاجية"}]},
+            clerk: { label: "كاتب ومدخل بيانات", items: [{issue: "سرعة كتابة", course: "مهارات الكتابة السريعة"}, {issue: "برامج أوفيس", course: "احتراف ICDL"}, {issue: "أرشفة ورقية", course: "تنظيم الملفات والفهرسة"}, {issue: "مراسلات صادر", course: "تنسيق الخطابات"}, {issue: "سرية بيانات", course: "أخلاقيات العمل والسرية"}, {issue: "أجهزة مكتبية", course: "استخدام الماسح الضوئي"}, {issue: "إدارة وقت", course: "تنظيم المهام اليومية"}]},
+            secr: { label: "سكرتير", items: [{issue: "إدارة اجتماعات", course: "سكرتارية الإدارة العليا"}, {issue: "إتيكيت ومراسم", course: "فن الإتيكيت والبروتول"}, {issue: "محاضر جلسات", course: "صياغة محاضر الاجتماعات"}, {issue: "علاقات عامة", course: "مهارات التواصل واستقبال الزوار"}, {issue: "أجندة مواعيد", course: "إدارة المواعيد Outlook"}, {issue: "ذكاء اجتماعي", course: "السكرتارية الإبداعية"}, {issue: "إدارة مكاتب", course: "إدارة المكاتب الحديثة"}]},
+            s_safety: { label: "اخصائي سلامة وصحة", items: [{issue: "تقييم مخاطر", course: "تحديد وتقييم المخاطر"}, {issue: "نظم الأوشا", course: "معايير الأوشا العالمية"}, {issue: "تحقيق حوادث", course: "فنون التحقيق في الحوادث"}, {issue: "خطط طوارئ", course: "إعداد خطط الإخلاء"}, {issue: "مكافحة حريق", course: "أنظمة الإنذار والمكافحة"}, {issue: "أيزو 45001", course: "متطلبات مواصفة السلامة"}, {issue: "توعية عامة", course: "نشر ثقافة السلامة"}]},
+            f_safety: { label: "فني سلامة وصحة", items: [{issue: "مهمات وقاية", course: "الاستخدام الصحيح لمهمات الوقاية"}, {issue: "طفايا حريق", course: "صيانة طفايات الحريق"}, {issue: "إسعافات أولية", course: "الإسعافات الأولية المتقدمة"}, {issue: "أماكن مغلقة", course: "السلامة في الأماكن المغلقة"}, {issue: "سقالات وارتفاع", course: "تأمين العمل على المرتفعات"}, {issue: "تسرب غاز", course: "التعامل مع تسرب الغازات"}, {issue: "تفتيش موقعي", course: "فنون التفتيش اليومي"}]}
+        };
+        db.ref('dynamic_categories/specialties').set(hardcoded);
+    }
+
+    function migrateStrategicCourses() {
+        const strategicCourses = [
+            "التخطيط الاستراتيجي وبناء السيناريوهات",
+            "إدارة الأزمات والمخاطر المؤسسية",
+            "الذكاء الاصطناعي في الإدارة",
+            "الحوكمة والشفافية المؤسسية",
+            "إعداد قادة المستقبل",
+            "إدارة التغيير والتميز المؤسسي"
+        ];
+        const obj = {};
+        strategicCourses.forEach((name, i) => { obj['strat_' + i] = { name }; });
+        db.ref('dynamic_categories/strategic_courses').set(obj);
+    }
+</script>
+</body>
+</html>
