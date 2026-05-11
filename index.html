@@ -227,18 +227,52 @@
 
     <!-- Feedback Reports Tab (Admin Only) -->
     <div id="viewFeedbackReports" class="hidden bg-white p-6 border-x border-b rounded-b-2xl shadow-xl no-print">
-        <h2 class="text-xl font-bold text-blue-900 mb-4 border-b-2 border-blue-900 inline-block pb-1">التقارير الإحصائية (نماذج المردود)</h2>
-        
+        <!-- Header row with title + stats button -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+            <h2 class="text-xl font-bold text-blue-900 border-b-2 border-blue-900 inline-block pb-1">التقارير الإحصائية (نماذج المردود)</h2>
+            <button onclick="openCourseStatsModal()"
+                class="bg-blue-700 hover:bg-blue-800 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg transition text-sm">
+                📊 إحصائيات الدورات
+            </button>
+        </div>
+
         <!-- Search and Filter -->
         <div class="bg-slate-50 p-4 rounded-xl border mb-6 flex flex-col md:flex-row gap-4">
             <input type="text" id="filterReportName" oninput="renderFeedbackReports()" placeholder="بحث باسم المتدرب..." class="flex-1 p-2 border rounded text-sm font-bold">
             <select id="filterReportCourse" onchange="renderFeedbackReports()" class="flex-1 p-2 border rounded text-sm font-bold text-blue-900">
-                <option value="">-- كل البرامج --</option>
+                <option value="">كل البرامج</option>
             </select>
         </div>
 
         <div id="feedbackReportsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <p class="text-slate-400">جاري التحميل...</p>
+        </div>
+    </div>
+</div>
+
+<!-- ===== COURSE STATS MODAL ===== -->
+<div id="courseStatsModal" class="hidden fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col shadow-2xl">
+        <!-- Modal Header -->
+        <div class="bg-gradient-to-l from-blue-900 to-blue-700 text-white p-5 flex justify-between items-center flex-shrink-0">
+            <div>
+                <h3 class="font-bold text-lg">📊 إحصائيات الدورات التدريبية</h3>
+                <p class="text-blue-200 text-xs mt-0.5">ملخص شامل لكل دورة - عدد النماذج وبيانات المتدربين</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="exportAllStatsToExcel()" class="bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow">
+                    📊 تصدير الكل Excel
+                </button>
+                <button onclick="closeCourseStatsModal()" class="text-white/70 hover:text-white text-3xl leading-none ml-2">&times;</button>
+            </div>
+        </div>
+
+        <!-- Summary Bar -->
+        <div id="statsSummaryBar" class="bg-blue-50 border-b px-5 py-3 flex flex-wrap gap-4 text-sm font-bold text-blue-900 flex-shrink-0"></div>
+
+        <!-- Table Container -->
+        <div class="overflow-y-auto flex-1 p-5">
+            <div id="courseStatsTableContainer"></div>
         </div>
     </div>
 </div>
@@ -258,7 +292,11 @@
             <div class="bg-slate-50 p-4 rounded-xl border">
                 <label class="block text-sm font-bold text-blue-900 mb-2">اسم المتدرب</label>
                 <div class="relative">
-                    <input type="text" id="fbTraineeSearch" oninput="searchTraineeForFeedback()" placeholder="ابحث عن اسم المتدرب..." class="w-full p-2 border rounded">
+                    <input type="text" id="fbTraineeSearch"
+                        oninput="searchTraineeForFeedback()"
+                        onfocus="searchTraineeForFeedback()"
+                        placeholder="اضغط لعرض الأسماء أو ابحث بالاسم..."
+                        class="w-full p-2 border rounded">
                     <div id="fbTraineeDropdown" class="hidden absolute w-full bg-white border mt-1 max-h-40 overflow-y-auto z-10 shadow-lg rounded"></div>
                 </div>
                 <div class="mt-2 text-sm text-slate-600 font-bold hidden" id="fbTraineeRegionDisplay">المنطقة: <span id="fbTraineeRegionValue" class="text-emerald-600"></span></div>
@@ -749,6 +787,13 @@
 
         <!-- ===== TAB: Feedback Data ===== -->
         <div id="adminViewFeedbackData" class="hidden flex-1 overflow-y-auto p-4 space-y-4">
+            <!-- Export All Button -->
+            <div class="flex justify-between items-center">
+                <h3 class="font-bold text-blue-900 text-sm">📋 إدارة برامج التقييم</h3>
+                <button onclick="exportAllCoursesToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold flex items-center gap-2 shadow-md transition text-xs">
+                    📊 تصدير كل الدورات Excel
+                </button>
+            </div>
             <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-2">
                 <p class="text-xs font-bold text-blue-800">➕ إضافة برنامج للتقييم</p>
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
@@ -1107,16 +1152,13 @@
         const val = document.getElementById('fbTraineeSearch').value.trim().toLowerCase();
         const drop = document.getElementById('fbTraineeDropdown');
         drop.innerHTML = '';
-        if(!val) { drop.classList.add('hidden'); return; }
-        
+
         const courseKey = document.getElementById('fbCourseSelect').value;
         let allowedTrainees = [];
 
         if (courseKey && allFeedbackCourses[courseKey]) {
-            // بحث بداخل المتدربين المسجلين في هذا البرنامج فقط
             allowedTrainees = allFeedbackCourses[courseKey].trainees || [];
         } else {
-            // بحث بداخل جميع المتدربين المسجلين في أي برنامج تقييم
             Object.values(allFeedbackCourses).forEach(course => {
                 if (course.trainees) {
                     course.trainees.forEach(t => {
@@ -1128,18 +1170,29 @@
             });
         }
 
-        let matches = allowedTrainees.filter(n => n.name.toLowerCase().includes(val) || n.id.includes(val));
-
-        if(matches.length === 0) { 
-            drop.innerHTML = '<div class="p-2 text-xs text-slate-500 text-center font-bold">لا يوجد متدرب بهذا الاسم مسجل في البرنامج/البرامج المتاحة.</div>';
-            drop.classList.remove('hidden'); 
-            return; 
+        // إذا مفيش متدربين مسجلين خالص
+        if (allowedTrainees.length === 0) {
+            drop.innerHTML = '<div class="p-2 text-xs text-slate-500 text-center font-bold">لا يوجد متدربون مسجلون في هذا البرنامج.</div>';
+            drop.classList.remove('hidden');
+            return;
         }
-        
+
+        // فلترة بالكلمة المكتوبة أو عرض الكل لو الخانة فاضية
+        const matches = val
+            ? allowedTrainees.filter(n => n.name.toLowerCase().includes(val) || (n.id && n.id.includes(val)))
+            : allowedTrainees;
+
+        if (matches.length === 0) {
+            drop.innerHTML = '<div class="p-2 text-xs text-slate-500 text-center font-bold">لا يوجد متدرب بهذا الاسم.</div>';
+            drop.classList.remove('hidden');
+            return;
+        }
+
         matches.forEach(m => {
-            let div = document.createElement('div');
-            div.className = "p-2 hover:bg-blue-50 cursor-pointer border-b text-sm font-bold text-slate-700 flex justify-between";
+            const div = document.createElement('div');
+            div.className = 'p-2 hover:bg-blue-50 cursor-pointer border-b text-sm font-bold text-slate-700 flex justify-between';
             div.innerHTML = `<span>${m.name}</span> <span class="text-xs text-emerald-600 bg-emerald-50 px-2 rounded">${m.region}</span>`;
+            div.onmousedown = (e) => e.preventDefault(); // منع إخفاء الـ dropdown قبل الكليك
             div.onclick = () => {
                 document.getElementById('fbTraineeSearch').value = m.name;
                 selectedTraineeForFeedback = m;
@@ -1149,7 +1202,18 @@
             };
             drop.appendChild(div);
         });
+
+        // هيدر بعدد النتائج
+        const header = document.createElement('div');
+        header.className = 'p-2 bg-blue-50 border-b text-xs text-blue-700 font-bold sticky top-0';
+        header.innerText = `👥 ${matches.length} متدرب${courseKey ? ' في هذا البرنامج' : ' في كل البرامج'}`;
+        drop.insertBefore(header, drop.firstChild);
         drop.classList.remove('hidden');
+
+        // إخفاء الـ dropdown لما تضغط برّه
+        document.getElementById('fbTraineeSearch').onblur = () => {
+            setTimeout(() => drop.classList.add('hidden'), 150);
+        };
     }
 
     function updateFeedbackCourseDropdown() {
@@ -1412,6 +1476,273 @@
     }
 
     // ==============================
+    // Course Stats Modal
+    // ==============================
+    function buildStatsData() {
+        // Group reports by courseName
+        const byCourseName = {};
+        Object.values(allFeedbackReports).forEach(r => {
+            const cn = r.courseName || 'غير محدد';
+            if (!byCourseName[cn]) byCourseName[cn] = { trainee: [], manager: [] };
+            if (r.reportType === 'المتدرب') byCourseName[cn].trainee.push(r);
+            else byCourseName[cn].manager.push(r);
+        });
+
+        // Merge with allFeedbackCourses to get date + trainer + registered trainees
+        const result = [];
+        Object.values(allFeedbackCourses).forEach(c => {
+            const cn = c.name;
+            const rep = byCourseName[cn] || { trainee: [], manager: [] };
+            result.push({
+                name: cn,
+                dateFrom: c.dateFrom || '',
+                dateTo: c.dateTo || '',
+                date: c.date || '',
+                trainer: c.trainer || '-',
+                registeredTrainees: c.trainees || [],
+                traineeReports: rep.trainee,
+                managerReports: rep.manager
+            });
+            delete byCourseName[cn]; // handled
+        });
+
+        // Any reports whose course isn't in allFeedbackCourses
+        Object.entries(byCourseName).forEach(([cn, rep]) => {
+            result.push({
+                name: cn,
+                dateFrom: '', dateTo: '', date: '', trainer: '-',
+                registeredTrainees: [],
+                traineeReports: rep.trainee,
+                managerReports: rep.manager
+            });
+        });
+        return result;
+    }
+
+    function openCourseStatsModal() {
+        const stats = buildStatsData();
+        const modal = document.getElementById('courseStatsModal');
+        const container = document.getElementById('courseStatsTableContainer');
+        const bar = document.getElementById('statsSummaryBar');
+
+        // Summary bar
+        const totalCourses = stats.length;
+        const totalTraineeRep = stats.reduce((s, c) => s + c.traineeReports.length, 0);
+        const totalManagerRep = stats.reduce((s, c) => s + c.managerReports.length, 0);
+        bar.innerHTML = `
+            <span>📚 إجمالي الدورات: <span class="text-blue-700">${totalCourses}</span></span>
+            <span class="text-slate-400">|</span>
+            <span>🧑‍🎓 نماذج المتدربين: <span class="text-blue-700">${totalTraineeRep}</span></span>
+            <span class="text-slate-400">|</span>
+            <span>👔 نماذج الرئيس المباشر: <span class="text-emerald-700">${totalManagerRep}</span></span>
+            <span class="text-slate-400">|</span>
+            <span>📝 إجمالي النماذج: <span class="text-blue-700">${totalTraineeRep + totalManagerRep}</span></span>`;
+
+        if (stats.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-400 py-12 font-bold">لا توجد بيانات بعد</p>';
+            modal.classList.remove('hidden');
+            return;
+        }
+
+        let html = '';
+        stats.forEach((c, idx) => {
+            const tCount = c.traineeReports.length;
+            const mCount = c.managerReports.length;
+            const regCount = c.registeredTrainees.length;
+            const dateRange = c.dateFrom ? `${c.dateFrom} → ${c.dateTo}` : (c.date || '-');
+            const badgeBg = idx % 2 === 0 ? 'bg-blue-900' : 'bg-indigo-800';
+
+            // Collect unique trainee names from reports
+            const traineeNamesSet = new Set();
+            c.traineeReports.forEach(r => traineeNamesSet.add(r.traineeName));
+            c.managerReports.forEach(r => traineeNamesSet.add(r.traineeName));
+
+            html += `
+            <div class="border border-slate-200 rounded-2xl overflow-hidden shadow-sm mb-5">
+                <!-- Course Header -->
+                <div class="${badgeBg} text-white px-5 py-3 flex justify-between items-center">
+                    <div>
+                        <p class="font-bold text-base">${c.name}</p>
+                        <p class="text-blue-200 text-xs mt-0.5">📅 ${dateRange} &nbsp;|&nbsp; 👨‍🏫 ${c.trainer}</p>
+                    </div>
+                    <button onclick="exportSingleCourseStats(${idx})"
+                        class="bg-emerald-500 hover:bg-emerald-400 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shadow flex-shrink-0">
+                        📊 تصدير Excel
+                    </button>
+                </div>
+                <!-- Stats Row -->
+                <div class="grid grid-cols-2 md:grid-cols-4 divide-x divide-x-reverse border-b">
+                    <div class="p-4 text-center">
+                        <p class="text-2xl font-black text-blue-700">${regCount}</p>
+                        <p class="text-xs text-slate-500 font-bold mt-1">متدرب مسجل</p>
+                    </div>
+                    <div class="p-4 text-center">
+                        <p class="text-2xl font-black text-blue-600">${tCount}</p>
+                        <p class="text-xs text-slate-500 font-bold mt-1">نموذج المتدرب</p>
+                    </div>
+                    <div class="p-4 text-center">
+                        <p class="text-2xl font-black text-emerald-600">${mCount}</p>
+                        <p class="text-xs text-slate-500 font-bold mt-1">نموذج الرئيس المباشر</p>
+                    </div>
+                    <div class="p-4 text-center">
+                        <p class="text-2xl font-black text-amber-600">${tCount + mCount}</p>
+                        <p class="text-xs text-slate-500 font-bold mt-1">إجمالي النماذج</p>
+                    </div>
+                </div>
+                <!-- Registered Trainees List -->
+                ${regCount > 0 ? `
+                <div class="p-4 bg-slate-50">
+                    <p class="text-xs font-bold text-slate-600 mb-2">👥 المتدربون المسجلون في الدورة:</p>
+                    <div class="flex flex-wrap gap-2">
+                        ${c.registeredTrainees.map(t => `
+                            <span class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full border border-blue-200">${t.name} <span class="text-blue-400 font-normal">(${t.region})</span></span>
+                        `).join('')}
+                    </div>
+                </div>` : '<div class="p-3 bg-slate-50 text-xs text-slate-400 text-center">لم يُسجَّل متدربون في هذه الدورة بعد</div>'}
+            </div>`;
+        });
+
+        container.innerHTML = html;
+        // store stats for export
+        window._courseStatsCache = stats;
+        modal.classList.remove('hidden');
+    }
+
+    function closeCourseStatsModal() {
+        document.getElementById('courseStatsModal').classList.add('hidden');
+    }
+
+    function exportSingleCourseStats(idx) {
+        const stats = window._courseStatsCache;
+        if (!stats || !stats[idx]) return;
+        const c = stats[idx];
+        const reportDate = new Date().toLocaleDateString('ar-EG');
+        const dateRange = c.dateFrom ? `من ${c.dateFrom} إلى ${c.dateTo}` : (c.date || '-');
+
+        let traineeRows = '';
+        const allNames = new Set();
+        c.traineeReports.forEach(r => allNames.add(r.traineeName + '||' + (r.traineeRegion || '-')));
+        c.managerReports.forEach(r => allNames.add(r.traineeName + '||' + (r.traineeRegion || '-')));
+
+        // Registered trainees table
+        const trainees = c.registeredTrainees.length > 0 ? c.registeredTrainees :
+            [...allNames].map(s => { const p = s.split('||'); return { name: p[0], region: p[1] }; });
+
+        trainees.forEach((t, i) => {
+            const bg = i % 2 === 0 ? '#f8fafc' : '#ffffff';
+            traineeRows += `<tr>
+                <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:#1e3a8a;font-size:11px;">${i+1}</td>
+                <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;font-weight:bold;font-size:12px;">${t.name || '-'}</td>
+                <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#059669;">${t.region || '-'}</td>
+                <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#2563eb;">${c.traineeReports.filter(r=>r.traineeName===t.name).length > 0 ? '✔' : ''}</td>
+                <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#059669;">${c.managerReports.filter(r=>r.traineeName===t.name).length > 0 ? '✔' : ''}</td>
+            </tr>`;
+        });
+
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><style>body{font-family:Arial;direction:rtl;}table{border-collapse:collapse;width:100%;}</style></head>
+<body dir="rtl">
+<table>
+<tr><td colspan="5" style="background:#1e3a8a;color:#fff;font-size:15px;font-weight:bold;text-align:center;padding:12px;border:2px solid #1e3a8a;">شركة مياه الشرب والصرف الصحي بكفر الشيخ - الإدارة العامة للتدريب</td></tr>
+<tr><td colspan="5" style="background:#2563eb;color:#fff;font-size:13px;font-weight:bold;text-align:center;padding:10px;border:2px solid #1e3a8a;">📚 ${c.name}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">📅 تاريخ الدورة</td><td colspan="4" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${dateRange}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">👨‍🏫 المدرب</td><td colspan="4" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${c.trainer}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">📝 نماذج المتدربين</td><td colspan="4" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${c.traineeReports.length}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">📝 نماذج الرئيس المباشر</td><td colspan="4" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${c.managerReports.length}</td></tr>
+<tr><td colspan="5" style="padding:6px;"></td></tr>
+<tr>
+<th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;width:40px;">م</th>
+<th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:right;font-size:12px;">اسم المتدرب</th>
+<th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;">المنطقة</th>
+<th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;">نموذج المتدرب</th>
+<th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;">نموذج الرئيس</th>
+</tr>
+${traineeRows}
+<tr><td colspan="5" style="background:#f0fdf4;padding:8px;border:1px solid #86efac;text-align:center;font-weight:bold;font-size:11px;color:#166534;">إجمالي المتدربين: ${trainees.length} | نماذج المتدربين: ${c.traineeReports.length} | نماذج الرئيس: ${c.managerReports.length}</td></tr>
+<tr><td colspan="5" style="padding:20px;"></td></tr>
+<tr>
+<td style="text-align:center;font-weight:bold;font-size:12px;padding:12px;border-top:2px solid #1e3a8a;">مدير إدارة التدريب</td>
+<td colspan="2" style="padding:12px;"></td>
+<td colspan="2" style="text-align:center;font-weight:bold;font-size:12px;padding:12px;border-top:2px solid #1e3a8a;">مدير عام الإدارة العامة للتدريب<br>الأستاذ / علاء محمد رزق</td>
+</tr>
+</table>
+<p style="font-size:10px;color:#94a3b8;margin-top:8px;">تاريخ التصدير: ${reportDate}</p>
+</body></html>`;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', `إحصاء_${c.name.replace(/[\\/:*?"<>|]/g,'_')}.xls`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function exportAllStatsToExcel() {
+        const stats = window._courseStatsCache || buildStatsData();
+        if (!stats || stats.length === 0) return alert('لا توجد بيانات بعد');
+        const reportDate = new Date().toLocaleDateString('ar-EG');
+        let allTables = '';
+
+        stats.forEach(c => {
+            const dateRange = c.dateFrom ? `من ${c.dateFrom} إلى ${c.dateTo}` : (c.date || '-');
+            const trainees = c.registeredTrainees.length > 0 ? c.registeredTrainees : [];
+            let rows = '';
+            trainees.forEach((t, i) => {
+                const bg = i % 2 === 0 ? '#f8fafc' : '#ffffff';
+                rows += `<tr>
+                    <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:#1e3a8a;font-size:11px;">${i+1}</td>
+                    <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;font-weight:bold;font-size:11px;">${t.name||'-'}</td>
+                    <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#059669;">${t.region||'-'}</td>
+                    <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#2563eb;">${c.traineeReports.filter(r=>r.traineeName===t.name).length>0?'✔':''}</td>
+                    <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#059669;">${c.managerReports.filter(r=>r.traineeName===t.name).length>0?'✔':''}</td>
+                </tr>`;
+            });
+            if (trainees.length === 0) rows = `<tr><td colspan="5" style="text-align:center;padding:12px;color:#94a3b8;font-size:11px;border:1px solid #e2e8f0;">لم يسجل متدربون في هذه الدورة</td></tr>`;
+
+            allTables += `
+<table>
+<tr><td colspan="5" style="background:#1e3a8a;color:#fff;font-size:14px;font-weight:bold;text-align:center;padding:10px;border:2px solid #1e3a8a;">📚 ${c.name}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:7px;border:1px solid #93c5fd;font-size:11px;">📅 التاريخ</td><td colspan="4" style="background:#eff6ff;padding:7px;border:1px solid #93c5fd;font-size:11px;">${dateRange}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:7px;border:1px solid #93c5fd;font-size:11px;">👨‍🏫 المدرب</td><td colspan="4" style="background:#eff6ff;padding:7px;border:1px solid #93c5fd;font-size:11px;">${c.trainer}</td></tr>
+<tr><td style="background:#dbeafe;font-weight:bold;padding:7px;border:1px solid #93c5fd;font-size:11px;">📊 الإحصاء</td><td colspan="4" style="background:#eff6ff;padding:7px;border:1px solid #93c5fd;font-size:11px;">نماذج المتدربين: ${c.traineeReports.length} | نماذج الرئيس: ${c.managerReports.length} | الإجمالي: ${c.traineeReports.length+c.managerReports.length}</td></tr>
+<tr><td colspan="5" style="padding:4px;"></td></tr>
+<tr>
+<th style="background:#1e3a8a;color:#fff;padding:9px;border:1px solid #1e3a8a;text-align:center;font-size:11px;">م</th>
+<th style="background:#1e3a8a;color:#fff;padding:9px;border:1px solid #1e3a8a;font-size:11px;">اسم المتدرب</th>
+<th style="background:#1e3a8a;color:#fff;padding:9px;border:1px solid #1e3a8a;text-align:center;font-size:11px;">المنطقة</th>
+<th style="background:#1e3a8a;color:#fff;padding:9px;border:1px solid #1e3a8a;text-align:center;font-size:11px;">نموذج المتدرب</th>
+<th style="background:#1e3a8a;color:#fff;padding:9px;border:1px solid #1e3a8a;text-align:center;font-size:11px;">نموذج الرئيس</th>
+</tr>
+${rows}
+<tr><td colspan="5" style="background:#f0fdf4;padding:7px;border:1px solid #86efac;text-align:center;font-weight:bold;font-size:11px;color:#166534;">الإجمالي: ${trainees.length} متدرب مسجل</td></tr>
+</table><br><br>`;
+        });
+
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><style>body{font-family:Arial;direction:rtl;}table{border-collapse:collapse;width:100%;margin-bottom:30px;}</style></head>
+<body dir="rtl">
+<div style="background:#1e3a8a;color:#fff;padding:14px;text-align:center;margin-bottom:16px;">
+<h2 style="margin:0;font-size:15px;">تقرير إحصائي شامل لجميع الدورات التدريبية</h2>
+<p style="margin:4px 0 0;font-size:11px;">شركة مياه الشرب والصرف الصحي بكفر الشيخ | تاريخ التصدير: ${reportDate} | إجمالي الدورات: ${stats.length}</p>
+</div>
+${allTables}
+</body></html>`;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', `إحصاء_شامل_كل_الدورات_${reportDate.replace(/\//g,'-')}.xls`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    // ==============================
     // Admin - Feedback Courses Management
     // ==============================
     let currentFbSelectedStaff = [];
@@ -1497,19 +1828,201 @@
         const lst = document.getElementById('adminFeedbackCourseList');
         if(!lst) return;
         lst.innerHTML = '';
+        if(Object.keys(allFeedbackCourses).length === 0) {
+            lst.innerHTML = '<p class="text-center text-slate-400 text-xs p-4">لا توجد برامج مضافة بعد</p>';
+            return;
+        }
         Object.keys(allFeedbackCourses).forEach(k => {
             const v = allFeedbackCourses[k];
             const tCount = v.trainees ? v.trainees.length : 0;
             lst.innerHTML += `
-                <div class="bg-white border p-3 rounded-lg flex justify-between items-center text-sm shadow-sm">
-                    <div>
-                        <span class="font-bold text-blue-900">${v.name}</span> 
-                        <span class="text-xs text-slate-500 block mt-1">(${v.date}) - المدرب: ${v.trainer}</span>
-                        <span class="text-xs font-bold text-emerald-600 mt-1 block">👥 ${tCount} متدرب مسجل</span>
+                <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-sm hover:shadow-md transition">
+                    <div class="flex justify-between items-start gap-3">
+                        <div class="flex-1">
+                            <p class="font-bold text-blue-900 text-sm">${v.name}</p>
+                            <p class="text-xs text-slate-500 mt-1">📅 ${v.date}</p>
+                            <p class="text-xs text-slate-500">👨‍🏫 المدرب: ${v.trainer}</p>
+                            <p class="text-xs font-bold text-emerald-600 mt-1">👥 ${tCount} متدرب مسجل</p>
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="exportCourseToExcel('${k}')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm">
+                                📊 تصدير Excel
+                            </button>
+                            <button onclick="db.ref('feedback_courses/${k}').remove()" class="text-red-500 font-bold bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition border border-red-100 text-xs">
+                                🗑️ حذف
+                            </button>
+                        </div>
                     </div>
-                    <button onclick="db.ref('feedback_courses/${k}').remove()" class="text-red-500 font-bold bg-red-50 hover:bg-red-100 px-3 py-1 rounded transition border border-red-100">حذف</button>
                 </div>`;
         });
+    }
+
+    // ==============================
+    // Excel Export Functions
+    // ==============================
+
+    function buildCourseExcelSheet(courseKey, courseData) {
+        const v = courseData;
+        const trainees = v.trainees || [];
+        const dateStr = v.date || '-';
+        const trainerName = v.trainer || '-';
+        const courseName = v.name || 'دورة تدريبية';
+
+        let rows = '';
+
+        // === Header Row: Company Info ===
+        rows += `<tr>
+            <td colspan="3" style="background:#1e3a8a;color:#fff;font-size:15px;font-weight:bold;text-align:center;padding:12px;border:2px solid #1e3a8a;">
+                شركة مياه الشرب والصرف الصحي بكفر الشيخ - الإدارة العامة للتدريب
+            </td>
+        </tr>`;
+
+        // === Course Name Row ===
+        rows += `<tr>
+            <td colspan="3" style="background:#2563eb;color:#fff;font-size:13px;font-weight:bold;text-align:center;padding:10px;border:2px solid #1e3a8a;">
+                📚 ${courseName}
+            </td>
+        </tr>`;
+
+        // === Course Details ===
+        rows += `<tr>
+            <td colspan="1" style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">📅 تاريخ الدورة</td>
+            <td colspan="2" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${dateStr}</td>
+        </tr>`;
+        rows += `<tr>
+            <td colspan="1" style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">👨‍🏫 اسم المدرب</td>
+            <td colspan="2" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${trainerName}</td>
+        </tr>`;
+        rows += `<tr>
+            <td colspan="1" style="background:#dbeafe;font-weight:bold;padding:8px;border:1px solid #93c5fd;font-size:11px;">👥 عدد المتدربين</td>
+            <td colspan="2" style="background:#eff6ff;padding:8px;border:1px solid #93c5fd;font-size:11px;">${trainees.length} متدرب</td>
+        </tr>`;
+
+        // === Spacer ===
+        rows += `<tr><td colspan="3" style="padding:4px;"></td></tr>`;
+
+        // === Trainees Table Header ===
+        rows += `<tr>
+            <th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;width:50px;">م</th>
+            <th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:right;font-size:12px;">اسم المتدرب</th>
+            <th style="background:#1e3a8a;color:#fff;padding:10px;border:1px solid #1e3a8a;text-align:center;font-size:12px;">المنطقة</th>
+        </tr>`;
+
+        // === Trainees Rows ===
+        if(trainees.length === 0) {
+            rows += `<tr><td colspan="3" style="text-align:center;padding:16px;color:#94a3b8;font-size:12px;border:1px solid #e2e8f0;">لا يوجد متدربون مسجلون في هذه الدورة</td></tr>`;
+        } else {
+            trainees.forEach((t, i) => {
+                const bg = i % 2 === 0 ? '#f8fafc' : '#ffffff';
+                rows += `<tr>
+                    <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:#1e3a8a;font-size:11px;">${i+1}</td>
+                    <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:right;font-weight:bold;font-size:12px;">${t.name || '-'}</td>
+                    <td style="background:${bg};padding:9px;border:1px solid #cbd5e1;text-align:center;font-size:11px;color:#059669;">${t.region || '-'}</td>
+                </tr>`;
+            });
+        }
+
+        // === Summary Row ===
+        rows += `<tr>
+            <td colspan="3" style="background:#f0fdf4;padding:8px;border:1px solid #86efac;text-align:center;font-weight:bold;font-size:11px;color:#166534;">
+                إجمالي عدد المتدربين: ${trainees.length} متدرب
+            </td>
+        </tr>`;
+
+        // === Signature Row ===
+        rows += `<tr><td colspan="3" style="padding:20px;"></td></tr>`;
+        rows += `<tr>
+            <td style="text-align:center;font-weight:bold;font-size:12px;padding:12px;border-top:2px solid #1e3a8a;">مدير إدارة التدريب</td>
+            <td style="padding:12px;"></td>
+            <td style="text-align:center;font-weight:bold;font-size:12px;padding:12px;border-top:2px solid #1e3a8a;">
+                مدير عام الإدارة العامة للتدريب<br>الأستاذ / علاء محمد رزق
+            </td>
+        </tr>`;
+
+        return rows;
+    }
+
+    function exportCourseToExcel(courseKey) {
+        const v = allFeedbackCourses[courseKey];
+        if(!v) return alert('لا توجد بيانات لهذه الدورة');
+
+        const sheetRows = buildCourseExcelSheet(courseKey, v);
+        const reportDate = new Date().toLocaleDateString('ar-EG');
+
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<style>
+    body { font-family: 'Arial', sans-serif; direction: rtl; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 30px; }
+    th, td { font-family: 'Arial', sans-serif; }
+</style>
+</head>
+<body dir="rtl">
+    <p style="font-size:10px;color:#94a3b8;margin-bottom:8px;">تاريخ التصدير: ${reportDate}</p>
+    <table>
+        ${sheetRows}
+    </table>
+</body>
+</html>`;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        const safeName = v.name.replace(/[\\/:*?"<>|]/g, '_');
+        link.setAttribute('download', `دورة_${safeName}.xls`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function exportAllCoursesToExcel() {
+        const keys = Object.keys(allFeedbackCourses);
+        if(keys.length === 0) return alert('لا توجد دورات مضافة بعد');
+
+        const reportDate = new Date().toLocaleDateString('ar-EG');
+        let allTables = '';
+
+        keys.forEach((k, idx) => {
+            const v = allFeedbackCourses[k];
+            const sheetRows = buildCourseExcelSheet(k, v);
+            allTables += `
+            <table>
+                ${sheetRows}
+            </table>
+            <br><br>`;
+        });
+
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<style>
+    body { font-family: 'Arial', sans-serif; direction: rtl; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 40px; page-break-after: always; }
+    th, td { font-family: 'Arial', sans-serif; }
+</style>
+</head>
+<body dir="rtl">
+    <div style="background:#1e3a8a;color:#fff;padding:16px;text-align:center;margin-bottom:20px;border-radius:4px;">
+        <h2 style="margin:0;font-size:16px;">تقرير شامل لجميع الدورات التدريبية</h2>
+        <p style="margin:4px 0 0;font-size:12px;">شركة مياه الشرب والصرف الصحي بكفر الشيخ | تاريخ التصدير: ${reportDate}</p>
+        <p style="margin:4px 0 0;font-size:12px;">إجمالي الدورات: ${keys.length} دورة</p>
+    </div>
+    ${allTables}
+</body>
+</html>`;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', `جميع_الدورات_التدريبية_${reportDate.replace(/\//g,'-')}.xls`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 
     // ==============================
